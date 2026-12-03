@@ -84,7 +84,9 @@ export const BoardCard: React.FC<BoardCardProps> = ({ card, isSelected }) => {
           dir="auto"
           value={card.title ?? targetBoard?.title ?? 'Sub-Board'}
           readOnly={isReadOnly}
-          onPointerDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => {
+            if (e.currentTarget.contains(document.activeElement)) e.stopPropagation();
+          }}
           onDoubleClick={(e) => e.stopPropagation()}
           onChange={(e) => updateCard(card.id, { title: e.target.value }, false)}
           onBlur={(e) => updateCard(card.id, { title: e.target.value }, true)}

@@ -72,25 +72,45 @@ export function getCardCanvasRect(card: CardItem, cards: Record<string, CardItem
   };
 }
 
-export function getPortPosition(rect: Rect, port: PortSide): Point {
-  switch (port) {
-    case 'top':
-      return { x: rect.x + rect.width / 2, y: rect.y };
-    case 'right':
-      return { x: rect.x + rect.width, y: rect.y + rect.height / 2 };
-    case 'bottom':
-      return { x: rect.x + rect.width / 2, y: rect.y + rect.height };
-    case 'left':
-      return { x: rect.x, y: rect.y + rect.height / 2 };
-  }
+export function rotatePointAround(pt: Point, center: Point, deg: number): Point {
+  if (!deg) return pt;
+  const rad = (deg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = pt.x - center.x;
+  const dy = pt.y - center.y;
+  return {
+    x: center.x + dx * cos - dy * sin,
+    y: center.y + dx * sin + dy * cos,
+  };
 }
 
-export function findNearestPort(rect: Rect, pt: Point): PortSide {
+export function getPortPosition(rect: Rect, port: PortSide, rotationDeg = 0): Point {
+  let pt: Point;
+  switch (port) {
+    case 'top':
+      pt = { x: rect.x + rect.width / 2, y: rect.y };
+      break;
+    case 'right':
+      pt = { x: rect.x + rect.width, y: rect.y + rect.height / 2 };
+      break;
+    case 'bottom':
+      pt = { x: rect.x + rect.width / 2, y: rect.y + rect.height };
+      break;
+    case 'left':
+      pt = { x: rect.x, y: rect.y + rect.height / 2 };
+      break;
+  }
+  if (!rotationDeg) return pt;
+  return rotatePointAround(pt, { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }, rotationDeg);
+}
+
+export function findNearestPort(rect: Rect, pt: Point, rotationDeg = 0): PortSide {
   const ports: PortSide[] = ['top', 'right', 'bottom', 'left'];
   let best: PortSide = 'left';
   let bestDist = Infinity;
   for (const p of ports) {
-    const pos = getPortPosition(rect, p);
+    const pos = getPortPosition(rect, p, rotationDeg);
     const dist = Math.hypot(pos.x - pt.x, pos.y - pt.y);
     if (dist < bestDist) {
       bestDist = dist;
@@ -98,6 +118,23 @@ export function findNearestPort(rect: Rect, pt: Point): PortSide {
     }
   }
   return best;
+}
+
+export function isPointInsideRotatedRect(
+  pt: Point,
+  r: Rect,
+  rotationDeg = 0,
+  pad = 0
+): boolean {
+  const localPt = rotationDeg
+    ? rotatePointAround(pt, { x: r.x + r.width / 2, y: r.y + r.height / 2 }, -rotationDeg)
+    : pt;
+  return (
+    localPt.x >= r.x - pad &&
+    localPt.x <= r.x + r.width + pad &&
+    localPt.y >= r.y - pad &&
+    localPt.y <= r.y + r.height + pad
+  );
 }
 
 export function inferBestPortPair(fromRect: Rect, toRect: Rect): { fromPort: PortSide; toPort: PortSide } {

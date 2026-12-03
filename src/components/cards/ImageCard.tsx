@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createId, useWorkspace } from '../../store/workspaceStore';
 import { CardItem } from '../../types/workspace';
 import { resolveMediaUrl, saveMediaBlob } from '../../utils/storage';
-import { isValidHex } from '../../utils/color';
+import { resolveCardSurface } from '../../utils/color';
 import { SmartInput } from '../common/SmartInputs';
 import { SFLink, SFLock, SFMaximize, SFPhoto, SFUnlock, SFUpload } from '../icons/AppleIcons';
 
@@ -12,7 +12,8 @@ interface ImageCardProps {
 }
 
 export const ImageCard: React.FC<ImageCardProps> = ({ card, isSelected }) => {
-  const { updateCard, setLightboxCardId, isReadOnly, showToast } = useWorkspace();
+  const { workspace, updateCard, setLightboxCardId, isReadOnly, showToast } = useWorkspace();
+  const isDark = workspace.theme === 'dark';
   const [resolvedUrl, setResolvedUrl] = useState<string | undefined>(undefined);
   const [loadError, setLoadError] = useState(false);
   const [urlInputMode, setUrlInputMode] = useState(false);
@@ -50,7 +51,7 @@ export const ImageCard: React.FC<ImageCardProps> = ({ card, isSelected }) => {
   };
 
   const fitMode = card.imageFit ?? 'cover';
-  const hasCustomSurface = Boolean(card.cardColor && isValidHex(card.cardColor));
+  const hasCustomSurface = Boolean(resolveCardSurface(card.cardColor, isDark));
 
   return (
     <div
@@ -78,16 +79,13 @@ export const ImageCard: React.FC<ImageCardProps> = ({ card, isSelected }) => {
             }`}
           />
         ) : (
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            className="w-full h-full flex flex-col items-center justify-center p-4 text-center gap-2.5 bg-[#F2F2F7] dark:bg-[#2C2C2E]"
-          >
+          <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center gap-2.5 bg-[#F2F2F7] dark:bg-[#2C2C2E]">
             <SFPhoto className="w-7 h-7 text-[#8E8E93]" />
             <p className="font-sf-compact text-[12px] text-[#6E6E73] dark:text-[#98989D]">
               {loadError ? 'Unable to load image URL' : 'Drop an image or choose source'}
             </p>
             {!isReadOnly && !urlInputMode && (
-              <div className="flex items-center gap-2">
+              <div onPointerDown={(e) => e.stopPropagation()} className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
@@ -107,7 +105,10 @@ export const ImageCard: React.FC<ImageCardProps> = ({ card, isSelected }) => {
               </div>
             )}
             {urlInputMode && (
-              <div className="flex items-center gap-1.5 w-full max-w-[220px]">
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                className="flex items-center gap-1.5 w-full max-w-[220px]"
+              >
                 <input
                   type="url"
                   dir="auto"
@@ -183,16 +184,16 @@ export const ImageCard: React.FC<ImageCardProps> = ({ card, isSelected }) => {
       </div>
 
       {/* Caption Footer */}
-      <div
-        onPointerDown={(e) => e.stopPropagation()}
-        className={`px-4 py-2.5 shrink-0 ${hasCustomSurface ? '' : 'bg-white dark:bg-[#1C1C1E]'}`}
-      >
+      <div className={`px-4 py-2.5 shrink-0 ${hasCustomSurface ? '' : 'bg-white dark:bg-[#1C1C1E]'}`}>
         <SmartInput
           type="text"
           dir="auto"
           value={card.caption ?? ''}
           readOnly={isReadOnly}
           placeholder="Add caption…"
+          onPointerDown={(e) => {
+            if (e.currentTarget.contains(document.activeElement)) e.stopPropagation();
+          }}
           onChange={(e) => updateCard(card.id, { caption: e.target.value }, false)}
           onBlur={(e) => updateCard(card.id, { caption: e.target.value }, true)}
           className="w-full bg-transparent font-sf-compact text-[12.5px] text-[#6E6E73] dark:text-[#98989D] placeholder:text-[#8E8E93] focus:outline-none truncate"

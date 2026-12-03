@@ -741,4 +741,17 @@ export const SFSpellcheck: React.FC<SFIconProps> = ({ className }) => (
   </svg>
 );
 
+export const SFRotateCW: React.FC<SFIconProps> = ({ className }) => (
+  <svg {...base(className)} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M20 5V10H15" />
+    <path d="M19.5 10A7.8 7.8 0 1 0 18.4 16.5" />
+  </svg>
+);
+
+export const SFRotateCCW: React.FC<SFIconProps> = ({ className }) => (
+  <svg {...base(className)} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M4 5V10H9" />
+    <path d="M4.5 10A7.8 7.8 0 1 1 5.6 16.5" />
+  </svg>
+);
 

@@ -7,7 +7,9 @@ import {
   isColorLight,
   isValidHex,
   normalizeHex,
+  resolveCardSurface,
 } from '../../utils/color';
+import { ColorPickerPopover } from './ColorPicker';
 import { SFCheck, SFPlus, SFTag, SFTrash } from '../icons/AppleIcons';
 
 interface TagBadgesRowProps {
@@ -82,6 +84,7 @@ export const TagPickerPanel: React.FC<TagPickerPanelProps> = ({
   const { workspace, createTag, deleteTag, showToast } = useWorkspace();
   const [newLabel, setNewLabel] = useState('');
   const [newColor, setNewColor] = useState('#007AFF');
+  const [colorPickerAnchor, setColorPickerAnchor] = useState<HTMLElement | null>(null);
   const tags = workspace.tags ?? [];
 
   const handleCreate = (e: React.FormEvent) => {
@@ -157,18 +160,24 @@ export const TagPickerPanel: React.FC<TagPickerPanelProps> = ({
 
       {/* Inline Create Global Tag */}
       <form onSubmit={handleCreate} className="flex items-center gap-1.5 pt-0.5">
-        <label
+        <button
+          type="button"
           title="Pick tag color"
+          onClick={(e) => {
+            const target = e.currentTarget;
+            setColorPickerAnchor((prev) => (prev ? null : target));
+          }}
           className="w-6 h-6 rounded-lg border border-black/15 shrink-0 cursor-pointer flex items-center justify-center"
-          style={{ backgroundColor: newColor }}
-        >
-          <input
-            type="color"
-            value={normalizeHex(newColor)}
-            onChange={(e) => setNewColor(e.target.value.toUpperCase())}
-            className="sr-only"
-          />
-        </label>
+          style={{ backgroundColor: normalizeHex(newColor) }}
+        />
+        <ColorPickerPopover
+          anchorEl={colorPickerAnchor}
+          isOpen={Boolean(colorPickerAnchor)}
+          value={normalizeHex(newColor)}
+          title="Tag color"
+          onChange={(hex) => setNewColor(hex)}
+          onClose={() => setColorPickerAnchor(null)}
+        />
         <input
           type="text"
           spellCheck
@@ -196,7 +205,12 @@ interface ComponentColorPanelProps {
 }
 
 export const ComponentColorPanel: React.FC<ComponentColorPanelProps> = ({ cards }) => {
-  const { updateCardsBatch, showToast } = useWorkspace();
+  const { workspace, updateCardsBatch, showToast } = useWorkspace();
+  const isDark = workspace.theme === 'dark';
+  const [customPicker, setCustomPicker] = useState<{
+    mode: 'surface' | 'accent';
+    anchor: HTMLElement;
+  } | null>(null);
   if (cards.length === 0) return null;
 
   const first = cards[0];
@@ -220,7 +234,7 @@ export const ComponentColorPanel: React.FC<ComponentColorPanelProps> = ({ cards 
       : undefined) ||
     '#007AFF';
 
-  const applySurfaceColor = (hex?: string) => {
+  const applySurfaceColor = (hex?: string, commit = true) => {
     const patches: Record<string, Partial<CardItem>> = {};
     for (const c of cards) {
       const patch: Partial<CardItem> = { cardColor: hex };
@@ -229,10 +243,10 @@ export const ComponentColorPanel: React.FC<ComponentColorPanelProps> = ({ cards 
       else if (c.type === 'section') patch.sectionColor = hex ?? '#EFEFF4';
       patches[c.id] = patch;
     }
-    updateCardsBatch(patches, true);
+    updateCardsBatch(patches, commit);
   };
 
-  const applyAccentColor = (hex?: string) => {
+  const applyAccentColor = (hex?: string, commit = true) => {
     const patches: Record<string, Partial<CardItem>> = {};
     for (const c of cards) {
       const patch: Partial<CardItem> = { accentColor: hex };
@@ -240,7 +254,7 @@ export const ComponentColorPanel: React.FC<ComponentColorPanelProps> = ({ cards 
       else if (c.type === 'board') patch.coverColor = hex ?? '#1C1C1E';
       patches[c.id] = patch;
     }
-    updateCardsBatch(patches, true);
+    updateCardsBatch(patches, commit);
   };
 
   const resetAllColors = () => {
@@ -282,35 +296,37 @@ export const ComponentColorPanel: React.FC<ComponentColorPanelProps> = ({ cards 
             const active =
               (first.cardColor || first.noteBg || first.commentColor || first.sectionColor)?.toUpperCase() ===
               preset.hex;
+            const previewColor =
+              resolveCardSurface(preset.hex, isDark) ?? (isDark ? '#1C1C1E' : preset.hex);
             return (
               <button
                 key={preset.hex}
                 type="button"
                 title={preset.label}
                 onClick={() => applySurfaceColor(preset.hex)}
-                className={`w-6 h-6 rounded-full border border-black/15 transition-transform hover:scale-110 ${
+                className={`w-6 h-6 rounded-full border border-black/15 dark:border-white/20 transition-transform hover:scale-110 ${
                   active ? 'ring-2 ring-[#007AFF] dark:ring-[#0A84FF] ring-offset-1' : ''
                 }`}
-                style={{ backgroundColor: preset.hex }}
+                style={{ backgroundColor: previewColor }}
               />
             );
           })}
 
-          <label
+          <button
+            type="button"
             title="Custom card color"
+            onClick={(e) => {
+              const target = e.currentTarget;
+              setCustomPicker((prev) =>
+                prev?.mode === 'surface' ? null : { mode: 'surface', anchor: target }
+              );
+            }}
             className="w-6 h-6 rounded-full border border-black/20 dark:border-white/25 cursor-pointer flex items-center justify-center text-[10px] font-bold shadow-2xs"
             style={{
               background:
                 'conic-gradient(from 0deg, #FF3B30, #FF9500, #FFCC00, #34C759, #007AFF, #AF52DE, #FF3B30)',
             }}
-          >
-            <input
-              type="color"
-              value={normalizeHex(currentSurface)}
-              onChange={(e) => applySurfaceColor(e.target.value.toUpperCase())}
-              className="sr-only"
-            />
-          </label>
+          />
         </div>
       </div>
 
@@ -335,23 +351,37 @@ export const ComponentColorPanel: React.FC<ComponentColorPanelProps> = ({ cards 
               />
             );
           })}
-          <label
+          <button
+            type="button"
             title="Custom accent color"
+            onClick={(e) => {
+              const target = e.currentTarget;
+              setCustomPicker((prev) =>
+                prev?.mode === 'accent' ? null : { mode: 'accent', anchor: target }
+              );
+            }}
             className="w-5 h-5 rounded-full border border-black/20 dark:border-white/25 cursor-pointer"
             style={{
               background:
                 'conic-gradient(from 90deg, #FF3B30, #FF9500, #FFCC00, #34C759, #007AFF, #AF52DE, #FF3B30)',
             }}
-          >
-            <input
-              type="color"
-              value={normalizeHex(currentAccent)}
-              onChange={(e) => applyAccentColor(e.target.value.toUpperCase())}
-              className="sr-only"
-            />
-          </label>
+          />
         </div>
       </div>
+
+      {customPicker && (
+        <ColorPickerPopover
+          anchorEl={customPicker.anchor}
+          isOpen={Boolean(customPicker)}
+          value={normalizeHex(customPicker.mode === 'surface' ? currentSurface : currentAccent)}
+          title={customPicker.mode === 'surface' ? 'Card color' : 'Accent color'}
+          onChange={(hex, commit) => {
+            if (customPicker.mode === 'surface') applySurfaceColor(hex, commit);
+            else applyAccentColor(hex, commit);
+          }}
+          onClose={() => setCustomPicker(null)}
+        />
+      )}
     </div>
   );
 };

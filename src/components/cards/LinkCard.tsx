@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useWorkspace } from '../../store/workspaceStore';
 import { CardItem } from '../../types/workspace';
 import { normalizeUrl, parseSmartUrl } from '../../utils/embeds';
-import { isValidHex } from '../../utils/color';
+import { resolveCardSurface } from '../../utils/color';
 import { SmartInput, SmartTextarea } from '../common/SmartInputs';
 import {
   SFClick,
@@ -18,7 +18,8 @@ interface LinkCardProps {
 }
 
 export const LinkCard: React.FC<LinkCardProps> = ({ card }) => {
-  const { updateCard, isReadOnly } = useWorkspace();
+  const { workspace, updateCard, isReadOnly } = useWorkspace();
+  const isDark = workspace.theme === 'dark';
   const [editingUrl, setEditingUrl] = useState(!card.url);
   const [urlDraft, setUrlDraft] = useState(card.url ?? '');
   const [interactMode, setInteractMode] = useState(false);
@@ -85,7 +86,7 @@ export const LinkCard: React.FC<LinkCardProps> = ({ card }) => {
   }
 
   const isInColumn = Boolean(card.parentColumnId);
-  const hasCustomSurface = Boolean(card.cardColor && isValidHex(card.cardColor));
+  const hasCustomSurface = Boolean(resolveCardSurface(card.cardColor, isDark));
 
   return (
     <div className="w-full h-full flex flex-col rounded-[20px] overflow-hidden font-sf-pro">
@@ -187,7 +188,9 @@ export const LinkCard: React.FC<LinkCardProps> = ({ card }) => {
             dir="auto"
             value={card.title ?? ''}
             readOnly={isReadOnly}
-            onPointerDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => {
+              if (e.currentTarget.contains(document.activeElement)) e.stopPropagation();
+            }}
             onChange={(e) => updateCard(card.id, { title: e.target.value }, false)}
             onBlur={(e) => updateCard(card.id, { title: e.target.value }, true)}
             className="w-full bg-transparent font-sf-pro text-[14px] font-semibold tracking-[-0.015em] text-[#1D1D1F] dark:text-[#F5F5F7] focus:outline-none mb-1.5 truncate shrink-0"
@@ -198,7 +201,9 @@ export const LinkCard: React.FC<LinkCardProps> = ({ card }) => {
             readOnly={isReadOnly}
             rows={3}
             placeholder="Add bookmark notes…"
-            onPointerDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => {
+              if (e.currentTarget.contains(document.activeElement)) e.stopPropagation();
+            }}
             onChange={(e) => updateCard(card.id, { description: e.target.value }, false)}
             onBlur={(e) => updateCard(card.id, { description: e.target.value }, true)}
             className="atelier-scroll flex-1 w-full resize-none bg-transparent font-sf-pro text-[12.5px] leading-[1.5] text-[#6E6E73] dark:text-[#98989D] placeholder:text-[#8E8E93] focus:outline-none"
@@ -208,7 +213,6 @@ export const LinkCard: React.FC<LinkCardProps> = ({ card }) => {
 
       {hasEmbed && (
         <div
-          onPointerDown={(e) => e.stopPropagation()}
           className={`px-3.5 py-2 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2 shrink-0 ${
             hasCustomSurface ? '' : 'bg-white dark:bg-[#1C1C1E]'
           }`}
@@ -216,7 +220,7 @@ export const LinkCard: React.FC<LinkCardProps> = ({ card }) => {
           <span className="font-sf-pro text-[12px] font-medium text-[#1D1D1F] dark:text-[#F5F5F7] truncate">
             {card.title || domainLabel}
           </span>
-          <div className="flex items-center gap-1 shrink-0">
+          <div onPointerDown={(e) => e.stopPropagation()} className="flex items-center gap-1 shrink-0">
             {!isReadOnly && (
               <button
                 type="button"

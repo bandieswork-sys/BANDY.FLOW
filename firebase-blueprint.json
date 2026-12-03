@@ -153,6 +153,7 @@
         "width": { "type": "number" },
         "height": { "type": "number" },
         "zIndex": { "type": "number" },
+        "rotation": { "type": "number" },
         "locked": { "type": "boolean" },
         "parentColumnId": { "type": "string", "maxLength": 128 },
         "columnOrder": { "type": "number" },

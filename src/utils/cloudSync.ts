@@ -109,6 +109,10 @@ export function sanitizeCardForFirestore(
     zIndex: safeNum(card.zIndex, 1),
   };
 
+  if (typeof card.rotation === 'number' && Number.isFinite(card.rotation)) {
+    const norm = Math.max(-360, Math.min(360, Math.round(card.rotation * 10) / 10));
+    if (norm !== 0) docData.rotation = norm;
+  }
   if (typeof card.locked === 'boolean') docData.locked = card.locked;
   if (card.parentColumnId !== undefined) {
     docData.parentColumnId = isValidIdStr(card.parentColumnId) ? card.parentColumnId : null;

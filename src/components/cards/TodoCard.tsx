@@ -90,7 +90,9 @@ export const TodoCard: React.FC<TodoCardProps> = ({ card }) => {
           value={card.title ?? ''}
           readOnly={isReadOnly}
           placeholder="Checklist title…"
-          onPointerDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => {
+            if (e.currentTarget.contains(document.activeElement)) e.stopPropagation();
+          }}
           onChange={(e) => updateCard(card.id, { title: e.target.value }, false)}
           onBlur={(e) => updateCard(card.id, { title: e.target.value }, true)}
           className="flex-1 min-w-0 bg-transparent font-sf-pro text-[14.5px] font-semibold tracking-[-0.015em] text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#8E8E93] focus:outline-none truncate"
@@ -129,12 +131,12 @@ export const TodoCard: React.FC<TodoCardProps> = ({ card }) => {
         {visibleTasks.map((task) => (
           <div
             key={task.id}
-            onPointerDown={(e) => e.stopPropagation()}
             className="group/task flex items-center gap-2.5 text-[13px]"
           >
             <button
               type="button"
               disabled={isReadOnly}
+              onPointerDown={(e) => e.stopPropagation()}
               onClick={() => toggleTask(task.id)}
               style={
                 task.done && accentHex
@@ -154,6 +156,9 @@ export const TodoCard: React.FC<TodoCardProps> = ({ card }) => {
               dir="auto"
               value={task.text}
               readOnly={isReadOnly}
+              onPointerDown={(e) => {
+                if (e.currentTarget.contains(document.activeElement)) e.stopPropagation();
+              }}
               onChange={(e) => updateTaskText(task.id, e.target.value, false)}
               onBlur={(e) => updateTaskText(task.id, e.target.value, true)}
               className={`flex-1 min-w-0 bg-transparent focus:outline-none font-sf-pro text-[13px] leading-snug ${
@@ -163,7 +168,10 @@ export const TodoCard: React.FC<TodoCardProps> = ({ card }) => {
               }`}
             />
             {!isReadOnly && (
-              <div className="hidden group-hover/task:flex items-center gap-0.5 shrink-0">
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                className="hidden group-hover/task:flex items-center gap-0.5 shrink-0"
+              >
                 <button
                   type="button"
                   title="Move up"
@@ -201,16 +209,16 @@ export const TodoCard: React.FC<TodoCardProps> = ({ card }) => {
 
       {/* Add Task Input */}
       {!isReadOnly && (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className="flex items-center gap-2 pt-3 mt-2.5 border-t border-black/[0.06] dark:border-white/[0.08] shrink-0"
-        >
+        <div className="flex items-center gap-2 pt-3 mt-2.5 border-t border-black/[0.06] dark:border-white/[0.08] shrink-0">
           <SFPlus className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF] shrink-0" />
           <SmartInput
             type="text"
             dir="auto"
             value={newTaskText}
             placeholder="New Reminder…"
+            onPointerDown={(e) => {
+              if (e.currentTarget.contains(document.activeElement)) e.stopPropagation();
+            }}
             onChange={(e) => setNewTaskText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {

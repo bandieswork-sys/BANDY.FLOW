@@ -78,25 +78,49 @@
 }
 
 /* Automatic readable contrast when user applies custom background colors to any component */
-.card-contrast-light {
-  color: #1d1d1f;
+.card-contrast-light,
+.dark .card-contrast-light {
+  color: #1d1d1f !important;
 }
 .card-contrast-light input,
 .card-contrast-light textarea,
+.card-contrast-light [contenteditable],
 .card-contrast-light h3,
 .card-contrast-light p,
-.card-contrast-light span {
-  color: inherit;
+.card-contrast-light b,
+.card-contrast-light strong,
+.card-contrast-light blockquote,
+.dark .card-contrast-light input,
+.dark .card-contrast-light textarea,
+.dark .card-contrast-light [contenteditable],
+.dark .card-contrast-light h3,
+.dark .card-contrast-light p,
+.dark .card-contrast-light b,
+.dark .card-contrast-light strong,
+.dark .card-contrast-light blockquote {
+  color: #1d1d1f !important;
 }
-.card-contrast-dark {
-  color: #f5f5f7;
+.card-contrast-dark,
+.dark .card-contrast-dark {
+  color: #f5f5f7 !important;
 }
 .card-contrast-dark input,
 .card-contrast-dark textarea,
+.card-contrast-dark [contenteditable],
 .card-contrast-dark h3,
 .card-contrast-dark p,
-.card-contrast-dark span {
-  color: inherit;
+.card-contrast-dark b,
+.card-contrast-dark strong,
+.card-contrast-dark blockquote,
+.dark .card-contrast-dark input,
+.dark .card-contrast-dark textarea,
+.dark .card-contrast-dark [contenteditable],
+.dark .card-contrast-dark h3,
+.dark .card-contrast-dark p,
+.dark .card-contrast-dark b,
+.dark .card-contrast-dark strong,
+.dark .card-contrast-dark blockquote {
+  color: #f5f5f7 !important;
 }
 
 /* Print stylesheet for Export Print / PDF */

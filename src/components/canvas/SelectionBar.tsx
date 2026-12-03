@@ -14,6 +14,8 @@ import {
   SFDownload,
   SFLock,
   SFPaintPalette,
+  SFRotateCCW,
+  SFRotateCW,
   SFSendToBack,
   SFTag,
   SFTrash,
@@ -34,12 +36,14 @@ export const SelectionBar: React.FC<SelectionBarProps> = ({ onExportSelected }) 
     reorderZIndex,
     alignCards,
     updateCard,
+    updateCardsBatch,
+    pushUndoSnapshot,
     toggleCardTag,
     isReadOnly,
     presentationMode,
   } = useWorkspace();
 
-  const [popover, setPopover] = useState<'color' | 'tags' | null>(null);
+  const [popover, setPopover] = useState<'color' | 'tags' | 'rotate' | null>(null);
 
   useEffect(() => {
     if (selectedCardIds.length === 0) setPopover(null);
@@ -51,7 +55,33 @@ export const SelectionBar: React.FC<SelectionBarProps> = ({ onExportSelected }) 
     .filter((c): c is CardItem => Boolean(c));
   const firstCard = selectedCards[0];
   const allLocked = selectedCards.length > 0 && selectedCards.every((c) => Boolean(c.locked));
+  const rotatableCards = selectedCards.filter((c) => !c.parentColumnId && !c.locked);
+  const canRotate = rotatableCards.length > 0;
+  const currentRotation = Math.round(rotatableCards[0]?.rotation ?? 0);
   const multiSelected = selectedCardIds.length >= 2;
+
+  const normalizeDeg = (deg: number) => {
+    let d = (((deg + 180) % 360) + 360) % 360 - 180;
+    if (d === -180) d = 180;
+    return Object.is(d, -0) ? 0 : d;
+  };
+
+  const applyRotationToSelected = (nextDeg: number, record = true) => {
+    const clean = normalizeDeg(nextDeg);
+    const patches: Record<string, Partial<CardItem>> = {};
+    for (const c of rotatableCards) {
+      patches[c.id] = { rotation: clean };
+    }
+    updateCardsBatch(patches, record);
+  };
+
+  const stepRotationSelected = (delta: number) => {
+    const patches: Record<string, Partial<CardItem>> = {};
+    for (const c of rotatableCards) {
+      patches[c.id] = { rotation: normalizeDeg((c.rotation ?? 0) + delta) };
+    }
+    updateCardsBatch(patches, true);
+  };
 
   // Tags shared by all selected cards (or attached to first card when 1 selected)
   const sharedTagIds =
@@ -115,6 +145,24 @@ export const SelectionBar: React.FC<SelectionBarProps> = ({ onExportSelected }) 
                 Tags{sharedTagIds.length > 0 ? ` (${sharedTagIds.length})` : ''}
               </span>
             </button>
+
+            {canRotate && (
+              <button
+                type="button"
+                title="Rotate Selection"
+                onClick={() => setPopover((p) => (p === 'rotate' ? null : 'rotate'))}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium transition-colors whitespace-nowrap ${
+                  popover === 'rotate'
+                    ? 'bg-[#007AFF] dark:bg-[#0A84FF] text-white'
+                    : 'text-[#1D1D1F] dark:text-[#F5F5F7] hover:bg-black/[0.05] dark:hover:bg-white/[0.09]'
+                }`}
+              >
+                <SFRotateCW className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline tabular-nums">
+                  {currentRotation !== 0 ? `${currentRotation}°` : 'Rotate'}
+                </span>
+              </button>
+            )}
 
             {/* 3. Alignment (Multi-select) */}
             {multiSelected && (
@@ -240,16 +288,89 @@ export const SelectionBar: React.FC<SelectionBarProps> = ({ onExportSelected }) 
             </button>
           </div>
 
-          {/* Unclipped Floating Popover for Component Color or Global Tags */}
+          {/* Unclipped Floating Popover for Component Color, Saved Tags, or Rotation */}
           {popover && (
             <div className="w-72 p-3.5 rounded-2xl bg-white/95 dark:bg-[#1C1C1E]/95 backdrop-blur-2xl backdrop-saturate-180 border border-black/[0.08] dark:border-white/[0.12] shadow-[0_18px_48px_rgba(0,0,0,0.18)]">
               {popover === 'color' ? (
                 <ComponentColorPanel cards={selectedCards} />
-              ) : (
+              ) : popover === 'tags' ? (
                 <TagPickerPanel
                   selectedTagIds={sharedTagIds}
                   onToggleTag={(tagId) => toggleCardTag(selectedCardIds, tagId)}
                 />
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-sf-compact text-[11.5px] font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                      Rotation
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-sf-mono text-[11.5px] font-semibold tabular-nums text-[#007AFF] dark:text-[#0A84FF]">
+                        {currentRotation}°
+                      </span>
+                      {currentRotation !== 0 && (
+                        <button
+                          type="button"
+                          onClick={() => applyRotationToSelected(0, true)}
+                          className="px-2 py-0.5 rounded-md bg-black/[0.05] dark:bg-white/[0.08] hover:bg-black/[0.1] dark:hover:bg-white/[0.14] font-sf-compact text-[10.5px] font-medium text-[#6E6E73] dark:text-[#AEAEB2]"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <input
+                    type="range"
+                    min={-180}
+                    max={180}
+                    step={1}
+                    value={currentRotation}
+                    onPointerDown={() => pushUndoSnapshot(workspace)}
+                    onChange={(e) => applyRotationToSelected(Number(e.target.value), false)}
+                    className="w-full accent-[#007AFF] dark:accent-[#0A84FF] cursor-pointer"
+                  />
+
+                  <div className="grid grid-cols-5 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => stepRotationSelected(-90)}
+                      className="py-1 rounded-lg bg-[#F2F2F7] dark:bg-[#2C2C2E] hover:bg-[#E5E5EA] dark:hover:bg-[#3A3A3C] font-sf-mono text-[11px] font-medium text-[#1D1D1F] dark:text-[#F5F5F7] flex items-center justify-center gap-0.5"
+                    >
+                      <SFRotateCCW className="w-2.5 h-2.5" />
+                      90°
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stepRotationSelected(-15)}
+                      className="py-1 rounded-lg bg-[#F2F2F7] dark:bg-[#2C2C2E] hover:bg-[#E5E5EA] dark:hover:bg-[#3A3A3C] font-sf-mono text-[11px] font-medium text-[#1D1D1F] dark:text-[#F5F5F7]"
+                    >
+                      -15°
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => applyRotationToSelected(0, true)}
+                      className="py-1 rounded-lg bg-[#F2F2F7] dark:bg-[#2C2C2E] hover:bg-[#E5E5EA] dark:hover:bg-[#3A3A3C] font-sf-mono text-[11px] font-medium text-[#1D1D1F] dark:text-[#F5F5F7]"
+                    >
+                      0°
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stepRotationSelected(15)}
+                      className="py-1 rounded-lg bg-[#F2F2F7] dark:bg-[#2C2C2E] hover:bg-[#E5E5EA] dark:hover:bg-[#3A3A3C] font-sf-mono text-[11px] font-medium text-[#1D1D1F] dark:text-[#F5F5F7]"
+                    >
+                      +15°
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stepRotationSelected(90)}
+                      className="py-1 rounded-lg bg-[#F2F2F7] dark:bg-[#2C2C2E] hover:bg-[#E5E5EA] dark:hover:bg-[#3A3A3C] font-sf-mono text-[11px] font-medium text-[#1D1D1F] dark:text-[#F5F5F7] flex items-center justify-center gap-0.5"
+                    >
+                      +90°
+                      <SFRotateCW className="w-2.5 h-2.5" />
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
           )}

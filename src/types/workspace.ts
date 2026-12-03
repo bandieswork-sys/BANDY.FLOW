@@ -48,6 +48,7 @@ export interface CardItem {
   width: number;
   height: number;
   zIndex: number;
+  rotation?: number;
   locked?: boolean;
 
   // Column stacking membership

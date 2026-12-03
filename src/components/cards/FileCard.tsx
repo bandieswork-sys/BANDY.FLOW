@@ -81,16 +81,14 @@ export const FileCard: React.FC<FileCardProps> = ({ card }) => {
 
   if (!card.fileSrc && !card.fileName) {
     return (
-      <div
-        onPointerDown={(e) => e.stopPropagation()}
-        className="w-full h-full flex flex-col items-center justify-center p-3.5 gap-2 text-center font-sf-pro"
-      >
+      <div className="w-full h-full flex flex-col items-center justify-center p-3.5 gap-2 text-center font-sf-pro">
         <p className="font-sf-compact text-[12px] text-[#6E6E73] dark:text-[#98989D]">
           Attach PDF, Audio, or File
         </p>
         {!isReadOnly && (
           <button
             type="button"
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={() => fileInputRef.current?.click()}
             className="px-3.5 py-1.5 rounded-full font-sf-rounded text-[11.5px] font-semibold bg-[#007AFF] dark:bg-[#0A84FF] text-white flex items-center gap-1.5 hover:opacity-90 transition-opacity"
           >

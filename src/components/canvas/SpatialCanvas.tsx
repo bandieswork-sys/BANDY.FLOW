@@ -13,6 +13,7 @@ import {
   getColumnChildren,
   getPortPosition,
   isPointInsideRect,
+  isPointInsideRotatedRect,
   Point,
   Rect,
   rectsIntersect,
@@ -115,6 +116,8 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
   const [arrowTargetCardId, setArrowTargetCardId] = useState<string | null>(null);
   const [pendingArrowDrop, setPendingArrowDrop] = useState<PendingArrowDrop | null>(null);
   const [isFileDraggingOver, setIsFileDraggingOver] = useState(false);
+  const [rotatingState, setRotatingState] = useState<{ cardId: string; angle: number } | null>(null);
+  const suppressNextClickRef = useRef(false);
 
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
@@ -347,14 +350,26 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
         .filter((c) => c.boardId === activeBoard.id && !c.parentColumnId && !expandedIds.has(c.id))
         .map((c) => getCardCanvasRect(c, workspaceRef.current.cards));
 
+      const clearCardFocusOnDrag = () => {
+        suppressNextClickRef.current = true;
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active.closest('[data-card-id]')) {
+          active.blur();
+        }
+        window.getSelection()?.removeAllRanges();
+      };
+
       const onMove = (ev: PointerEvent) => {
         const zoom = viewportRef.current.zoom;
         const dx = (ev.clientX - startClientX) / zoom;
         const dy = (ev.clientY - startClientY) / zoom;
         if (!didMove && Math.hypot(ev.clientX - startClientX, ev.clientY - startClientY) > 4) {
           didMove = true;
+          clearCardFocusOnDrag();
         }
         if (!didMove) return;
+
+        window.getSelection()?.removeAllRanges();
 
         const patches: Record<string, Partial<CardItem>> = {};
         let snapDeltaX = 0;
@@ -364,10 +379,11 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
           const primaryId = initialCardIds[0];
           const primaryCard = workspaceRef.current.cards[primaryId];
           if (primaryCard) {
+            const primaryRect = getCardCanvasRect(primaryCard, workspaceRef.current.cards);
             const rawX = startCoords[primaryId].x + dx;
             const rawY = startCoords[primaryId].y + dy;
             const snapped = computeSnapAndGuides(
-              { x: rawX, y: rawY, width: primaryCard.width, height: primaryCard.height },
+              { x: rawX, y: rawY, width: primaryRect.width, height: primaryRect.height },
               otherRects,
               activeBoard.snapToGrid
             );
@@ -394,26 +410,33 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
         setColumnDropTarget(drop);
       };
 
-      const onUp = (ev: PointerEvent) => {
+      const finishDrag = (clientX?: number, clientY?: number) => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onCancel);
+        window.removeEventListener('blur', onCancel);
         setGuides([]);
         setColumnDropTarget(null);
 
         if (didMove) {
-          // Check if dropped onto a parent breadcrumb in TopToolbar
-          const els = document.elementsFromPoint(ev.clientX, ev.clientY);
-          const crumbEl = els.find(
-            (el) => el instanceof HTMLElement && el.dataset.breadcrumbBoardId
-          ) as HTMLElement | undefined;
-          const targetBoardId = crumbEl?.dataset.breadcrumbBoardId;
+          window.setTimeout(() => {
+            suppressNextClickRef.current = false;
+          }, 50);
 
-          if (targetBoardId && targetBoardId !== activeBoard.id) {
-            pushUndoSnapshot(preDragSnapshot);
-            moveCardsToBoard(initialCardIds, targetBoardId);
-            const targetBoard = workspaceRef.current.boards[targetBoardId];
-            showToast(`Moved to ${targetBoard?.title ?? 'parent board'}`);
-            return;
+          if (typeof clientX === 'number' && typeof clientY === 'number') {
+            const els = document.elementsFromPoint(clientX, clientY);
+            const crumbEl = els.find(
+              (el) => el instanceof HTMLElement && el.dataset.breadcrumbBoardId
+            ) as HTMLElement | undefined;
+            const targetBoardId = crumbEl?.dataset.breadcrumbBoardId;
+
+            if (targetBoardId && targetBoardId !== activeBoard.id) {
+              pushUndoSnapshot(preDragSnapshot);
+              moveCardsToBoard(initialCardIds, targetBoardId);
+              const targetBoard = workspaceRef.current.boards[targetBoardId];
+              showToast(`Moved to ${targetBoard?.title ?? 'parent board'}`);
+              return;
+            }
           }
 
           pushUndoSnapshot(preDragSnapshot);
@@ -423,8 +446,13 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
         }
       };
 
+      const onUp = (ev: PointerEvent) => finishDrag(ev.clientX, ev.clientY);
+      const onCancel = () => finishDrag();
+
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onCancel);
+      window.addEventListener('blur', onCancel);
     },
     [
       activeBoard.id,
@@ -461,7 +489,7 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
     [isReadOnly, selectedCardIds, setSelectedCardIds, setSelectedConnectionId, startFreeformDragLoop]
   );
 
-  // Start dragging a child card out of a Column (works accurately at any zoom level)
+  // Start dragging a child card out of a Column synchronously without rAF race conditions
   const handleStartChildDrag = useCallback(
     (child: CardItem, e: React.PointerEvent) => {
       if (isReadOnly || child.locked) return;
@@ -469,36 +497,120 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
       const startY = e.clientY;
       const snapshot = workspaceRef.current;
       const childRect = getCardCanvasRect(child, snapshot.cards);
+      const otherRects = Object.values(snapshot.cards)
+        .filter((c) => c.boardId === activeBoard.id && !c.parentColumnId && c.id !== child.id)
+        .map((c) => getCardCanvasRect(c, snapshot.cards));
 
-      const onInitialMove = (ev: PointerEvent) => {
-        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 5) return;
-        window.removeEventListener('pointermove', onInitialMove);
-        window.removeEventListener('pointerup', onInitialUp);
+      let detached = false;
+      let latestDropTarget: ColumnDropTarget | null = null;
+
+      const onMove = (ev: PointerEvent) => {
+        const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+        if (!detached && dist < 5) return;
 
         const zoom = viewportRef.current.zoom;
         const dx = (ev.clientX - startX) / zoom;
         const dy = (ev.clientY - startY) / zoom;
-        detachFromColumn(child.id, Math.round(childRect.x + dx), Math.round(childRect.y + dy));
-        setSelectedCardIds([child.id]);
 
-        // Hand off directly to freeform drag loop starting from current pointer
-        requestAnimationFrame(() => {
-          startFreeformDragLoop([child.id], ev.clientX, ev.clientY, snapshot, true);
-        });
+        if (!detached) {
+          detached = true;
+          suppressNextClickRef.current = true;
+          const active = document.activeElement;
+          if (active instanceof HTMLElement && active.closest('[data-card-id]')) {
+            active.blur();
+          }
+          window.getSelection()?.removeAllRanges();
+          detachFromColumn(child.id, Math.round(childRect.x + dx), Math.round(childRect.y + dy));
+          setSelectedCardIds([child.id]);
+        }
+
+        window.getSelection()?.removeAllRanges();
+
+        const rawX = childRect.x + dx;
+        const rawY = childRect.y + dy;
+        const snapped = computeSnapAndGuides(
+          { x: rawX, y: rawY, width: childRect.width, height: childRect.height },
+          otherRects,
+          activeBoard.snapToGrid
+        );
+        setGuides(snapped.guides);
+        updateCardsBatch(
+          {
+            [child.id]: {
+              x: Math.round(snapped.x),
+              y: Math.round(snapped.y),
+            },
+          },
+          false
+        );
+
+        const worldPt = clientToWorld(ev.clientX, ev.clientY);
+        const drop = detectColumnDrop(worldPt, [child.id]);
+        latestDropTarget = drop;
+        setColumnDropTarget(drop);
       };
 
-      const onInitialUp = () => {
-        window.removeEventListener('pointermove', onInitialMove);
-        window.removeEventListener('pointerup', onInitialUp);
+      const finishChildDrag = (clientX?: number, clientY?: number) => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onCancel);
+        window.removeEventListener('blur', onCancel);
+        setGuides([]);
+        setColumnDropTarget(null);
+
+        if (!detached) return;
+
+        window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 50);
+
+        if (typeof clientX === 'number' && typeof clientY === 'number') {
+          const els = document.elementsFromPoint(clientX, clientY);
+          const crumbEl = els.find(
+            (el) => el instanceof HTMLElement && el.dataset.breadcrumbBoardId
+          ) as HTMLElement | undefined;
+          const targetBoardId = crumbEl?.dataset.breadcrumbBoardId;
+
+          if (targetBoardId && targetBoardId !== activeBoard.id) {
+            pushUndoSnapshot(snapshot);
+            moveCardsToBoard([child.id], targetBoardId);
+            const targetBoard = workspaceRef.current.boards[targetBoardId];
+            showToast(`Moved to ${targetBoard?.title ?? 'parent board'}`);
+            return;
+          }
+        }
+
+        pushUndoSnapshot(snapshot);
+        if (latestDropTarget) {
+          attachToColumn(child.id, latestDropTarget.columnId, latestDropTarget.insertIndex);
+        }
       };
 
-      window.addEventListener('pointermove', onInitialMove);
-      window.addEventListener('pointerup', onInitialUp);
+      const onUp = (ev: PointerEvent) => finishChildDrag(ev.clientX, ev.clientY);
+      const onCancel = () => finishChildDrag();
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onCancel);
+      window.addEventListener('blur', onCancel);
     },
-    [detachFromColumn, isReadOnly, setSelectedCardIds, startFreeformDragLoop]
+    [
+      activeBoard.id,
+      activeBoard.snapToGrid,
+      attachToColumn,
+      clientToWorld,
+      detectColumnDrop,
+      detachFromColumn,
+      isReadOnly,
+      moveCardsToBoard,
+      pushUndoSnapshot,
+      setSelectedCardIds,
+      showToast,
+      updateCardsBatch,
+    ]
   );
 
-  // Resize card (zoom-compensated + optional aspect lock)
+  // Resize card (zoom-compensated, rotation-aware, optional aspect lock)
   const handleStartResize = useCallback(
     (card: CardItem, dir: ResizeHandleDir, e: React.PointerEvent) => {
       if (isReadOnly || card.locked) return;
@@ -508,6 +620,11 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
       const startY = card.y;
       const startW = card.width;
       const startH = card.height;
+      const startCenterX = startX + startW / 2;
+      const startCenterY = startY + startH / 2;
+      const rad = ((card.rotation ?? 0) * Math.PI) / 180;
+      const cosR = Math.cos(rad);
+      const sinR = Math.sin(rad);
       const aspect = startW / Math.max(1, startH);
       const snapshot = workspaceRef.current;
       let resized = false;
@@ -515,28 +632,34 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
       const onMove = (ev: PointerEvent) => {
         resized = true;
         const zoom = viewportRef.current.zoom;
-        const dx = (ev.clientX - startClientX) / zoom;
-        const dy = (ev.clientY - startClientY) / zoom;
+        const worldDx = (ev.clientX - startClientX) / zoom;
+        const worldDy = (ev.clientY - startClientY) / zoom;
 
-        let nextX = startX;
-        let nextY = startY;
+        // Project world delta into card's local rotated axes
+        const localDx = worldDx * cosR + worldDy * sinR;
+        const localDy = -worldDx * sinR + worldDy * cosR;
+
         let nextW = startW;
         let nextH = startH;
 
-        if (dir.includes('e')) nextW = Math.max(150, startW + dx);
-        if (dir.includes('s')) nextH = Math.max(76, startH + dy);
-        if (dir.includes('w')) {
-          nextW = Math.max(150, startW - dx);
-          nextX = startX + (startW - nextW);
-        }
-        if (dir.includes('n')) {
-          nextH = Math.max(76, startH - dy);
-          nextY = startY + (startH - nextH);
-        }
+        if (dir.includes('e')) nextW = Math.max(150, startW + localDx);
+        if (dir.includes('s')) nextH = Math.max(76, startH + localDy);
+        if (dir.includes('w')) nextW = Math.max(150, startW - localDx);
+        if (dir.includes('n')) nextH = Math.max(76, startH - localDy);
 
         if (card.type === 'image' && card.aspectLocked && dir.length === 2) {
           nextH = Math.max(80, Math.round(nextW / aspect));
         }
+
+        const dLeft = dir.includes('w') ? startW - nextW : 0;
+        const dTop = dir.includes('n') ? startH - nextH : 0;
+        const shiftLocalX = dLeft + (nextW - startW) / 2;
+        const shiftLocalY = dTop + (nextH - startH) / 2;
+
+        const shiftWorldX = shiftLocalX * cosR - shiftLocalY * sinR;
+        const shiftWorldY = shiftLocalX * sinR + shiftLocalY * cosR;
+        const nextX = startCenterX + shiftWorldX - nextW / 2;
+        const nextY = startCenterY + shiftWorldY - nextH / 2;
 
         updateCard(
           card.id,
@@ -550,14 +673,77 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
         );
       };
 
-      const onUp = () => {
+      const finishResize = () => {
         window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointerup', finishResize);
+        window.removeEventListener('pointercancel', finishResize);
+        window.removeEventListener('blur', finishResize);
         if (resized) pushUndoSnapshot(snapshot);
       };
 
       window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointerup', finishResize);
+      window.addEventListener('pointercancel', finishResize);
+      window.addEventListener('blur', finishResize);
+    },
+    [isReadOnly, pushUndoSnapshot, updateCard]
+  );
+
+  // Rotate card interactively around its center (Shift for 15° steps + subtle cardinal snap)
+  const handleStartRotate = useCallback(
+    (card: CardItem, e: React.PointerEvent) => {
+      if (isReadOnly || card.locked) return;
+      const cardEl = (e.currentTarget as HTMLElement).closest('[data-card-id]');
+      if (!cardEl) return;
+      const rect = cardEl.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+
+      const normalizeDeg = (deg: number) => {
+        let d = (((deg + 180) % 360) + 360) % 360 - 180;
+        if (d === -180) d = 180;
+        return Object.is(d, -0) ? 0 : d;
+      };
+
+      const startPointerAngle = (Math.atan2(e.clientY - centerY, e.clientX - centerX) * 180) / Math.PI;
+      const startRotation = card.rotation ?? 0;
+      const snapshot = workspaceRef.current;
+      let rotated = false;
+
+      const CARDINAL_ANGLES = [0, 45, 90, 135, 180, -45, -90, -135];
+
+      const onMove = (ev: PointerEvent) => {
+        const curAngle = (Math.atan2(ev.clientY - centerY, ev.clientX - centerX) * 180) / Math.PI;
+        const delta = normalizeDeg(curAngle - startPointerAngle);
+        let nextAngle = normalizeDeg(startRotation + delta);
+
+        if (ev.shiftKey) {
+          nextAngle = normalizeDeg(Math.round(nextAngle / 15) * 15);
+        } else {
+          const snapHit = CARDINAL_ANGLES.find((a) => Math.abs(normalizeDeg(nextAngle - a)) <= 3.5);
+          nextAngle = snapHit !== undefined ? snapHit : Math.round(nextAngle);
+        }
+
+        if (Object.is(nextAngle, -0)) nextAngle = 0;
+        rotated = true;
+        setRotatingState({ cardId: card.id, angle: nextAngle });
+        updateCard(card.id, { rotation: nextAngle }, false);
+      };
+
+      const finishRotate = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', finishRotate);
+        window.removeEventListener('pointercancel', finishRotate);
+        window.removeEventListener('blur', finishRotate);
+        setRotatingState(null);
+        if (rotated) pushUndoSnapshot(snapshot);
+      };
+
+      setRotatingState({ cardId: card.id, angle: Math.round(startRotation) });
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', finishRotate);
+      window.addEventListener('pointercancel', finishRotate);
+      window.addEventListener('blur', finishRotate);
     },
     [isReadOnly, pushUndoSnapshot, updateCard]
   );
@@ -570,7 +756,7 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
       if (!fromCard) return;
       setPendingArrowDrop(null);
       const fromRect = getCardCanvasRect(fromCard, workspaceRef.current.cards);
-      const fromPoint = getPortPosition(fromRect, fromPort);
+      const fromPoint = getPortPosition(fromRect, fromPort, fromCard.rotation ?? 0);
 
       let latestTarget: { cardId?: string; port?: PortSide; pt: Point } = { pt: fromPoint };
 
@@ -586,11 +772,11 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
 
         for (const cand of candidates) {
           const r = getCardCanvasRect(cand, workspaceRef.current.cards);
-          const padded = { x: r.x - 12, y: r.y - 12, width: r.width + 24, height: r.height + 24 };
-          if (isPointInsideRect(worldPt, padded)) {
+          const rot = cand.rotation ?? 0;
+          if (isPointInsideRotatedRect(worldPt, r, rot, 12)) {
             hoveredId = cand.id;
-            hoveredPort = findNearestPort(r, worldPt);
-            snapPt = getPortPosition(r, hoveredPort);
+            hoveredPort = findNearestPort(r, worldPt, rot);
+            snapPt = getPortPosition(r, hoveredPort, rot);
             break;
           }
         }
@@ -724,16 +910,8 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
     setDraftArrow(null);
   }, [addConnection, pendingArrowDrop]);
 
-  // Empty Canvas Pointer Down: Pan, Arrow Draw, or Marquee Selection
-  const handleCanvasPointerDown = (e: React.PointerEvent) => {
-    if (pendingArrowDrop) {
-      setPendingArrowDrop(null);
-      setDraftArrow(null);
-    }
-    const isMiddle = e.button === 1;
-    const panActive = isMiddle || spacePressed || toolMode === 'hand';
-
-    if (panActive) {
+  const startCanvasPan = useCallback(
+    (e: React.PointerEvent) => {
       e.preventDefault();
       setIsPanning(true);
       const startX = e.clientX;
@@ -748,13 +926,32 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
           panY: startPanY + (ev.clientY - startY),
         }));
       };
-      const onUp = () => {
+      const finishPan = () => {
         setIsPanning(false);
         window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointerup', finishPan);
+        window.removeEventListener('pointercancel', finishPan);
+        window.removeEventListener('blur', finishPan);
       };
       window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointerup', finishPan);
+      window.addEventListener('pointercancel', finishPan);
+      window.addEventListener('blur', finishPan);
+    },
+    [setViewport]
+  );
+
+  // Empty Canvas Pointer Down: Pan, Arrow Draw, or Marquee Selection
+  const handleCanvasPointerDown = (e: React.PointerEvent) => {
+    if (pendingArrowDrop) {
+      setPendingArrowDrop(null);
+      setDraftArrow(null);
+    }
+    const isMiddle = e.button === 1;
+    const panActive = isMiddle || spacePressed || toolMode === 'hand';
+
+    if (panActive) {
+      startCanvasPan(e);
       return;
     }
 
@@ -772,6 +969,7 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
       const onUp = () => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
         setDraftArrow(null);
         if (Math.hypot(endPt.x - startPt.x, endPt.y - startPt.y) > 20) {
           addConnection({
@@ -792,6 +990,7 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
       };
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
       return;
     }
 
@@ -818,10 +1017,12 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
       setMarquee(null);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   // Drag & drop from Left Dock OR Desktop files
@@ -888,6 +1089,13 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
   return (
     <div
       ref={containerRef}
+      onClickCapture={(e) => {
+        if (suppressNextClickRef.current) {
+          suppressNextClickRef.current = false;
+          e.stopPropagation();
+          e.preventDefault();
+        }
+      }}
       onPointerDown={handleCanvasPointerDown}
       onDoubleClick={(e) => {
         if (isReadOnly || toolMode === 'hand' || spacePressed) return;
@@ -934,6 +1142,13 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
       {/* Spatial Pan + Native-Resolution Vector/DOM Zoom Layer */}
       <div
         className="absolute"
+        onPointerDownCapture={(e) => {
+          const isMiddle = e.button === 1;
+          if (isMiddle || toolMode === 'hand' || (spacePressed && !isTypingTarget(e.target))) {
+            e.stopPropagation();
+            startCanvasPan(e);
+          }
+        }}
         style={{
           left: viewport.panX,
           top: viewport.panY,
@@ -953,9 +1168,11 @@ export const SpatialCanvas: React.FC<SpatialCanvasProps> = ({ onOpenContextMenu,
             isHighlighted={highlightedCardId === card.id}
             isArrowTarget={arrowTargetCardId === card.id}
             columnDropTarget={columnDropTarget}
+            rotatingAngle={rotatingState?.cardId === card.id ? rotatingState.angle : null}
             onStartCardDrag={handleStartCardDrag}
             onStartChildDrag={handleStartChildDrag}
             onStartResize={handleStartResize}
+            onStartRotate={handleStartRotate}
             onStartPortDrag={handleStartPortDrag}
             onCardContextMenu={(c, ev) => {
               const pt = clientToWorld(ev.clientX, ev.clientY);

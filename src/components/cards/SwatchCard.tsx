@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { createId, useWorkspace } from '../../store/workspaceStore';
 import { CardItem } from '../../types/workspace';
 import { hexToFormats, isColorLight, normalizeHex } from '../../utils/color';
+import { ColorPickerPopover } from '../common/ColorPicker';
 import { SmartInput } from '../common/SmartInputs';
 import { SFCopy, SFPlus, SFTrash } from '../icons/AppleIcons';
 
@@ -13,20 +14,21 @@ export const SwatchCard: React.FC<SwatchCardProps> = ({ card }) => {
   const { updateCard, showToast, isReadOnly } = useWorkspace();
   const swatches = card.swatches ?? [{ id: 'sw-0', hex: '#007AFF', name: 'System Blue' }];
   const mode = card.swatchMode ?? 'palette';
+  const [activePicker, setActivePicker] = useState<{ swId: string; anchor: HTMLElement } | null>(null);
 
   const copyValue = (val: string) => {
     navigator.clipboard?.writeText(val).catch(() => {});
     showToast(`Copied ${val}`);
   };
 
-  const updateSwatch = (swId: string, patch: { hex?: string; name?: string }) => {
+  const updateSwatch = (swId: string, patch: { hex?: string; name?: string }, commit = true) => {
     if (isReadOnly) return;
     updateCard(
       card.id,
       {
         swatches: swatches.map((s) => (s.id === swId ? { ...s, ...patch } : s)),
       },
-      true
+      commit
     );
   };
 
@@ -48,6 +50,7 @@ export const SwatchCard: React.FC<SwatchCardProps> = ({ card }) => {
 
   const primary = swatches[0];
   const primaryFormats = hexToFormats(primary.hex);
+  const activeSwatch = activePicker ? swatches.find((s) => s.id === activePicker.swId) ?? null : null;
 
   return (
     <div className="group/swatch w-full h-full flex flex-col p-5 overflow-hidden font-sf-pro">
@@ -58,7 +61,9 @@ export const SwatchCard: React.FC<SwatchCardProps> = ({ card }) => {
           value={card.title ?? ''}
           readOnly={isReadOnly}
           placeholder="Palette name…"
-          onPointerDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => {
+            if (e.currentTarget.contains(document.activeElement)) e.stopPropagation();
+          }}
           onChange={(e) => updateCard(card.id, { title: e.target.value }, false)}
           onBlur={(e) => updateCard(card.id, { title: e.target.value }, true)}
           className="flex-1 min-w-0 bg-transparent font-sf-pro text-[14.5px] font-semibold tracking-[-0.015em] text-[#1D1D1F] dark:text-[#F5F5F7] placeholder:text-[#8E8E93] focus:outline-none truncate"
@@ -95,22 +100,22 @@ export const SwatchCard: React.FC<SwatchCardProps> = ({ card }) => {
       </div>
 
       {mode === 'single' ? (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className="flex-1 flex flex-col min-h-0 gap-2.5"
-        >
-          <label
-            className="relative flex-1 min-h-[68px] rounded-xl ring-1 ring-inset ring-black/[0.08] dark:ring-white/[0.12] cursor-pointer flex items-end p-3"
+        <div className="flex-1 flex flex-col min-h-0 gap-2.5">
+          <button
+            type="button"
+            disabled={isReadOnly}
+            onClick={(e) => {
+              if (isReadOnly) return;
+              const target = e.currentTarget;
+              setActivePicker((prev) =>
+                prev?.swId === primary.id ? null : { swId: primary.id, anchor: target }
+              );
+            }}
+            className={`relative flex-1 min-h-[68px] rounded-xl ring-1 ring-inset ring-black/[0.08] dark:ring-white/[0.12] flex items-end p-3 text-left transition-shadow ${
+              isReadOnly ? 'cursor-default' : 'cursor-pointer hover:ring-[#007AFF]/60'
+            }`}
             style={{ backgroundColor: primaryFormats.hex }}
           >
-            {!isReadOnly && (
-              <input
-                type="color"
-                value={normalizeHex(primary.hex)}
-                onChange={(e) => updateSwatch(primary.id, { hex: e.target.value.toUpperCase() })}
-                className="sr-only"
-              />
-            )}
             <span
               className={`font-sf-compact text-[11.5px] font-medium ${
                 isColorLight(primary.hex) ? 'text-[#1D1D1F]' : 'text-white'
@@ -118,7 +123,7 @@ export const SwatchCard: React.FC<SwatchCardProps> = ({ card }) => {
             >
               {primary.name || 'Click to pick'}
             </span>
-          </label>
+          </button>
           <div className="grid grid-cols-1 gap-1.5 text-[11px] font-sf-mono tabular-nums">
             {[primaryFormats.hex, primaryFormats.rgb, primaryFormats.hsl].map((val) => (
               <button
@@ -134,34 +139,36 @@ export const SwatchCard: React.FC<SwatchCardProps> = ({ card }) => {
           </div>
         </div>
       ) : (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className="atelier-scroll flex-1 overflow-y-auto space-y-3"
-        >
+        <div className="atelier-scroll flex-1 overflow-y-auto space-y-3">
           {swatches.map((sw) => {
             const fmt = hexToFormats(sw.hex);
             return (
               <div key={sw.id} className="group flex items-center gap-3">
-                <label
-                  className="w-8 h-8 rounded-xl ring-1 ring-inset ring-black/[0.08] dark:ring-white/[0.12] shrink-0 cursor-pointer"
+                <button
+                  type="button"
+                  disabled={isReadOnly}
+                  onClick={(e) => {
+                    if (isReadOnly) return;
+                    const target = e.currentTarget;
+                    setActivePicker((prev) =>
+                      prev?.swId === sw.id ? null : { swId: sw.id, anchor: target }
+                    );
+                  }}
+                  className={`w-8 h-8 rounded-xl ring-1 ring-inset ring-black/[0.08] dark:ring-white/[0.12] shrink-0 transition-transform ${
+                    isReadOnly ? 'cursor-default' : 'cursor-pointer hover:scale-105'
+                  }`}
                   style={{ backgroundColor: fmt.hex }}
                   title="Pick color"
-                >
-                  {!isReadOnly && (
-                    <input
-                      type="color"
-                      value={fmt.hex}
-                      onChange={(e) => updateSwatch(sw.id, { hex: e.target.value.toUpperCase() })}
-                      className="sr-only"
-                    />
-                  )}
-                </label>
+                />
                 <div className="flex-1 min-w-0">
                   <SmartInput
                     type="text"
                     dir="auto"
                     value={sw.name}
                     readOnly={isReadOnly}
+                    onPointerDown={(e) => {
+                      if (e.currentTarget.contains(document.activeElement)) e.stopPropagation();
+                    }}
                     onChange={(e) => updateSwatch(sw.id, { name: e.target.value })}
                     className="w-full bg-transparent font-sf-pro text-[13px] font-medium text-[#1D1D1F] dark:text-[#F5F5F7] focus:outline-none truncate"
                   />
@@ -215,6 +222,17 @@ export const SwatchCard: React.FC<SwatchCardProps> = ({ card }) => {
             </button>
           )}
         </div>
+      )}
+
+      {!isReadOnly && activeSwatch && activePicker && (
+        <ColorPickerPopover
+          anchorEl={activePicker.anchor}
+          isOpen={Boolean(activePicker && activeSwatch)}
+          value={normalizeHex(activeSwatch.hex)}
+          title={activeSwatch.name || 'Swatch color'}
+          onChange={(hex, commit) => updateSwatch(activeSwatch.id, { hex }, commit)}
+          onClose={() => setActivePicker(null)}
+        />
       )}
     </div>
   );

@@ -5,6 +5,7 @@ import { useWorkspace } from '../../store/workspaceStore';
 import { Board, CardItem, SpaceKind } from '../../types/workspace';
 import { normalizeHex } from '../../utils/color';
 import { parseImportedWorkspaceJson } from '../../utils/export';
+import { ColorPickerPopover } from '../common/ColorPicker';
 import { SmartInput } from '../common/SmartInputs';
 import { CloudSyncButton } from '../common/CloudSyncButton';
 import { TagBadgesRow, TagPickerPanel } from '../common/TagAndColorControls';
@@ -67,7 +68,7 @@ const TemplateSquircleCard: React.FC<{
       whileTap={{ scale: 0.99 }}
       transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
       onClick={() => onCreate(tpl.kind)}
-      className="group w-full md:h-full min-h-[144px] sm:min-h-[200px] md:min-h-[235px] rounded-[26px] sm:rounded-[36px] bg-white dark:bg-[#111113] border border-black/[0.06] dark:border-white/[0.07] shadow-[0_4px_22px_rgba(0,0,0,0.035)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)] hover:border-[#007AFF]/60 dark:hover:border-white/[0.2] text-left flex items-stretch justify-between gap-3.5 sm:gap-4 p-4 sm:p-6 transition-colors overflow-hidden"
+      className="group w-full md:h-full min-h-[144px] sm:min-h-[195px] md:min-h-[205px] rounded-[24px] sm:rounded-[32px] bg-white dark:bg-[#161618] border border-black/[0.06] dark:border-white/[0.08] shadow-[0_4px_22px_rgba(0,0,0,0.035)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)] hover:border-[#007AFF]/60 dark:hover:border-white/[0.2] text-left flex items-stretch justify-between gap-3.5 sm:gap-4 p-4 sm:p-5 transition-colors overflow-hidden"
     >
       {/* Left Typography */}
       <div className="flex-1 min-w-0 px-1 sm:px-2 py-0.5 sm:py-2 flex flex-col justify-between">
@@ -159,7 +160,7 @@ const TemplateSquircleCard: React.FC<{
         )}
 
         {/* Feathered edge vignette */}
-        <div className="pointer-events-none absolute inset-0 rounded-[20px] sm:rounded-[28px] shadow-[inset_0_0_24px_rgba(255,255,255,0.45)] dark:shadow-[inset_0_0_30px_rgba(17,17,19,0.92)] ring-1 ring-inset ring-black/[0.05] dark:ring-white/[0.06]" />
+        <div className="pointer-events-none absolute inset-0 rounded-[20px] sm:rounded-[28px] shadow-[inset_0_0_24px_rgba(255,255,255,0.45)] dark:shadow-[inset_0_0_30px_rgba(22,22,24,0.92)] ring-1 ring-inset ring-black/[0.05] dark:ring-white/[0.06]" />
       </div>
     </motion.button>
   );
@@ -184,6 +185,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenSearch, onOpenExport, 
   const [selectedTagId, setSelectedTagId] = useState<string | null>(null);
   const [newTagLabel, setNewTagLabel] = useState('');
   const [newTagColor, setNewTagColor] = useState('#007AFF');
+  const [tagColorAnchor, setTagColorAnchor] = useState<HTMLElement | null>(null);
   const [taggingBoardId, setTaggingBoardId] = useState<string | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const sliderRef = useRef<HTMLDivElement>(null);
@@ -434,10 +436,10 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenSearch, onOpenExport, 
         </div>
       </header>
 
-      {/* Main Vertical Flow: Connected Full-Height Top Templates -> Center Spaces Carousel -> Bottom Templates */}
-      <div className="w-full md:flex-1 md:min-h-0 flex flex-col gap-5 md:gap-3 py-4 md:py-3 pb-8 md:pb-3">
-        {/* TOP SECTION: Compact Hero + First 3 Space Templates (Expands down to meet Spaces on desktop, flows naturally on mobile) */}
-        <div className="md:flex-1 md:min-h-0 px-4 sm:px-7 lg:px-10 flex flex-col gap-3.5 md:gap-3">
+      {/* Main Vertical Flow: Bordered Top Templates -> Bordered Spaces Carousel -> Bordered Bottom Templates */}
+      <div className="w-full md:flex-1 md:min-h-0 flex flex-col gap-4 md:gap-3 px-4 sm:px-7 lg:px-10 py-4 md:py-3 pb-8 md:pb-3">
+        {/* TOP SECTION: Compact Hero + First 3 Space Templates */}
+        <section className="md:flex-1 md:min-h-0 rounded-[30px] sm:rounded-[38px] border border-black/[0.08] dark:border-white/[0.12] bg-white/60 dark:bg-white/[0.055] p-3.5 sm:p-4 flex flex-col gap-3.5 md:gap-3">
           <div className="shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="min-w-0">
               <h1 className="font-sf-pro text-[19px] sm:text-[23px] font-semibold tracking-[-0.03em] leading-[1.18] sm:leading-[1.15]">
@@ -446,7 +448,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenSearch, onOpenExport, 
             </div>
 
             <div className="w-full md:w-88 shrink-0">
-              <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-2xl border border-black/[0.08] dark:border-white/[0.1] bg-white dark:bg-[#111113] focus-within:border-[#007AFF] dark:focus-within:border-[#0A84FF] focus-within:ring-3 focus-within:ring-[#007AFF]/15 transition-all">
+              <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-2xl border border-black/[0.08] dark:border-white/[0.1] bg-white dark:bg-[#161618] focus-within:border-[#007AFF] dark:focus-within:border-[#0A84FF] focus-within:ring-3 focus-within:ring-[#007AFF]/15 transition-all">
                 <span className="font-sf-compact text-[11.5px] font-medium text-[#8E8E93] whitespace-nowrap shrink-0">
                   Space name
                 </span>
@@ -468,7 +470,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenSearch, onOpenExport, 
             <TemplateSquircleCard tpl={blankTemplate} onCreate={handleCreate} />
 
             {/* Saved Tags Across All Spaces Card (Slot 2) */}
-            <div className="md:h-full min-h-[176px] sm:min-h-[210px] md:min-h-[235px] rounded-[26px] sm:rounded-[36px] bg-white dark:bg-[#111113] border border-black/[0.06] dark:border-white/[0.07] shadow-[0_4px_22px_rgba(0,0,0,0.035)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)] p-4 sm:p-6 flex flex-col justify-between gap-3 overflow-hidden">
+            <div className="md:h-full min-h-[176px] sm:min-h-[195px] md:min-h-[205px] rounded-[24px] sm:rounded-[32px] bg-white dark:bg-[#161618] border border-black/[0.06] dark:border-white/[0.08] shadow-[0_4px_22px_rgba(0,0,0,0.035)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)] p-4 sm:p-5 flex flex-col justify-between gap-3 overflow-hidden">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-2 shrink-0">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <SFTag className="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF] shrink-0" />
@@ -481,18 +483,24 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenSearch, onOpenExport, 
                 </div>
 
                 <form onSubmit={handleCreateGlobalTag} className="flex items-center gap-1.5 w-full sm:w-auto shrink-0">
-                  <label
+                  <button
+                    type="button"
                     title="Pick tag color"
+                    onClick={(e) => {
+                      const target = e.currentTarget;
+                      setTagColorAnchor((prev) => (prev ? null : target));
+                    }}
                     className="w-6 h-6 sm:w-5 sm:h-5 rounded-md border border-black/15 dark:border-white/15 shrink-0 cursor-pointer"
-                    style={{ backgroundColor: newTagColor }}
-                  >
-                    <input
-                      type="color"
-                      value={normalizeHex(newTagColor)}
-                      onChange={(e) => setNewTagColor(e.target.value.toUpperCase())}
-                      className="sr-only"
-                    />
-                  </label>
+                    style={{ backgroundColor: normalizeHex(newTagColor) }}
+                  />
+                  <ColorPickerPopover
+                    anchorEl={tagColorAnchor}
+                    isOpen={Boolean(tagColorAnchor)}
+                    value={normalizeHex(newTagColor)}
+                    title="Tag color"
+                    onChange={(hex) => setNewTagColor(hex)}
+                    onClose={() => setTagColorAnchor(null)}
+                  />
                   <SmartInput
                     type="text"
                     dir="auto"
@@ -616,11 +624,11 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenSearch, onOpenExport, 
 
             <TemplateSquircleCard tpl={moodboardTemplate} onCreate={handleCreate} />
           </div>
-        </div>
+        </section>
 
         {/* CENTER SECTION: Centered Horizontal Sliding Spaces Carousel */}
-        <section className="shrink-0 flex flex-col items-center justify-center gap-2">
-          <div className="w-full max-w-6xl px-4 sm:px-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+        <section className="shrink-0 rounded-[28px] sm:rounded-[34px] border border-black/[0.08] dark:border-white/[0.12] bg-white/60 dark:bg-white/[0.055] py-3 sm:py-3.5 flex flex-col items-center justify-center gap-2 overflow-hidden">
+          <div className="w-full px-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
             <div className="flex items-center justify-between sm:justify-start gap-2.5 w-full sm:w-auto">
               <div className="flex items-center gap-2 min-w-0">
                 <h2 className="font-sf-pro text-[16px] sm:text-[17px] font-semibold tracking-[-0.02em] text-[#1D1D1F] dark:text-[#F5F5F7] whitespace-nowrap">
@@ -719,7 +727,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenSearch, onOpenExport, 
             >
               {topLevelSpaces.length === 0 ? (
                 <div className="w-full px-4 sm:px-6 flex justify-center">
-                  <div className="w-full max-w-[380px] h-[126px] sm:h-[138px] rounded-[24px] sm:rounded-[28px] bg-white dark:bg-[#111113] border border-dashed border-black/[0.12] dark:border-white/[0.12] flex flex-col items-center justify-center p-4 text-center gap-2">
+                  <div className="w-full max-w-[380px] h-[126px] sm:h-[138px] rounded-[24px] sm:rounded-[28px] bg-white dark:bg-[#161618] border border-dashed border-black/[0.12] dark:border-white/[0.14] flex flex-col items-center justify-center p-4 text-center gap-2">
                     <p className="font-sf-pro text-[12.5px] text-[#6E6E73] dark:text-[#98989D]">
                       {activeSelectedTag
                         ? `No spaces contain items tagged with “${activeSelectedTag.label}”.`
@@ -737,7 +745,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenSearch, onOpenExport, 
                   </div>
                 </div>
               ) : (
-                <div className="w-max min-w-full flex items-center justify-center gap-3 sm:gap-4 px-4 sm:px-10">
+                <div className="w-max min-w-full flex items-center justify-center gap-3 sm:gap-4 px-3.5 sm:px-5">
                   {topLevelSpaces.map((board) => {
                     const stats = getBoardStats(board.id);
                     const kindLabel = KIND_LABELS[board.kind ?? 'moodboard'];
@@ -749,7 +757,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenSearch, onOpenExport, 
                         whileHover={{ y: -2 }}
                         transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                         onClick={() => navigateToBoard(board.id)}
-                        className="group relative snap-center shrink-0 w-[272px] sm:w-[335px] lg:w-[375px] h-[126px] sm:h-[138px] rounded-[24px] sm:rounded-[28px] bg-white dark:bg-[#111113] border border-black/[0.06] dark:border-white/[0.07] shadow-[0_4px_20px_rgba(0,0,0,0.035)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)] hover:border-black/15 dark:hover:border-white/[0.18] cursor-pointer overflow-hidden flex items-stretch justify-between gap-3 p-3 sm:p-3.5 transition-colors"
+                        className="group relative snap-center shrink-0 w-[272px] sm:w-[335px] lg:w-[375px] h-[126px] sm:h-[138px] rounded-[24px] sm:rounded-[28px] bg-white dark:bg-[#161618] border border-black/[0.06] dark:border-white/[0.08] shadow-[0_4px_20px_rgba(0,0,0,0.035)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.45)] hover:border-black/15 dark:hover:border-white/[0.18] cursor-pointer overflow-hidden flex items-stretch justify-between gap-3 p-3 sm:p-3.5 transition-colors"
                       >
                         {/* Left Editorial Typography & Quiet Actions */}
                         <div className="flex-1 min-w-0 px-2 py-1 flex flex-col justify-between">
@@ -891,7 +899,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenSearch, onOpenExport, 
                           )}
 
                           {/* Soft inner vignette */}
-                          <div className="pointer-events-none absolute inset-0 rounded-[20px] shadow-[inset_0_0_18px_rgba(255,255,255,0.45)] dark:shadow-[inset_0_0_24px_rgba(17,17,19,0.92)] ring-1 ring-inset ring-black/[0.05] dark:ring-white/[0.06]" />
+                          <div className="pointer-events-none absolute inset-0 rounded-[20px] shadow-[inset_0_0_18px_rgba(255,255,255,0.45)] dark:shadow-[inset_0_0_24px_rgba(22,22,24,0.92)] ring-1 ring-inset ring-black/[0.05] dark:ring-white/[0.06]" />
                         </div>
 
                         {/* Frosted Overlay Tag Editor */}
@@ -931,7 +939,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenSearch, onOpenExport, 
         </section>
 
         {/* BOTTOM ROW: 4. Charts & Flow Diagrams -> 5. Research & Media Archive -> 6. Production Sprint Board */}
-        <section className="md:flex-1 md:min-h-0 px-4 sm:px-7 lg:px-10 grid grid-cols-1 md:grid-cols-3 gap-3.5 md:gap-4 items-stretch">
+        <section className="md:flex-1 md:min-h-0 rounded-[30px] sm:rounded-[38px] border border-black/[0.08] dark:border-white/[0.12] bg-white/60 dark:bg-white/[0.055] p-3.5 sm:p-4 grid grid-cols-1 md:grid-cols-3 gap-3.5 md:gap-4 items-stretch">
           {bottomTemplates.map((tpl) => (
             <TemplateSquircleCard key={tpl.kind} tpl={tpl} onCreate={handleCreate} />
           ))}

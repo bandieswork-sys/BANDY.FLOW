@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useWorkspace } from '../../store/workspaceStore';
 import { BoardBgStyle, CardItem } from '../../types/workspace';
-import { COMPONENT_SURFACE_PRESETS, normalizeHex } from '../../utils/color';
+import { COMPONENT_SURFACE_PRESETS, normalizeHex, resolveCardSurface } from '../../utils/color';
+import { ColorPickerPopover } from '../common/ColorPicker';
 import {
   SFArrowDown,
   SFArrowUp,
@@ -15,6 +16,8 @@ import {
   SFLock,
   SFMaximize,
   SFNoteText,
+  SFRotateCCW,
+  SFRotateCW,
   SFScissors,
   SFTag,
   SFTrash,
@@ -72,12 +75,46 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     isReadOnly,
   } = useWorkspace();
 
+  const isDark = workspace.theme === 'dark';
+  const [customColorAnchor, setCustomColorAnchor] = useState<HTMLElement | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null);
+
   useEffect(() => {
-    if (!menu) return;
-    const close = () => onClose();
-    window.addEventListener('pointerdown', close);
-    return () => window.removeEventListener('pointerdown', close);
+    if (!menu) {
+      setCustomColorAnchor(null);
+      setMenuPos(null);
+      return;
+    }
+    const close = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && menuRef.current?.contains(target)) return;
+      if (target?.closest?.('[data-color-picker-popover]')) return;
+      onClose();
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('pointerdown', close, true);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => {
+      window.removeEventListener('pointerdown', close, true);
+      window.removeEventListener('keydown', handleKeyDown, true);
+    };
   }, [menu, onClose]);
+
+  useLayoutEffect(() => {
+    if (!menu) return;
+    const el = menuRef.current;
+    const width = el?.offsetWidth || 224;
+    const height = el?.offsetHeight || 420;
+    const margin = 12;
+    const left = Math.max(margin, Math.min(menu.x, window.innerWidth - width - margin));
+    const top = Math.max(margin, Math.min(menu.y, window.innerHeight - height - margin));
+    setMenuPos({ left, top });
+  }, [menu]);
 
   if (!menu) return null;
 
@@ -89,16 +126,39 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
       ? [menu.cardId]
       : [];
 
+  const rotatableIds = activeIds.filter((id) => {
+    const c = workspace.cards[id];
+    return Boolean(c && !c.parentColumnId && !c.locked);
+  });
+
+  const normalizeDeg = (deg: number) => {
+    let d = (((deg + 180) % 360) + 360) % 360 - 180;
+    if (d === -180) d = 180;
+    return Object.is(d, -0) ? 0 : d;
+  };
+
+  const rotateActiveBy = (delta: number) => {
+    const patches: Record<string, Partial<CardItem>> = {};
+    for (const id of rotatableIds) {
+      const c = workspace.cards[id];
+      if (!c) continue;
+      patches[id] = { rotation: normalizeDeg((c.rotation ?? 0) + delta) };
+    }
+    updateCardsBatch(patches, true);
+  };
+
   const otherBoards = Object.values(workspace.boards).filter((b) => b.id !== activeBoard.id);
 
-  const clampedX = Math.min(menu.x, window.innerWidth - 230);
-  const clampedY = Math.min(menu.y, window.innerHeight - 320);
+  const clampedX = menuPos?.left ?? Math.max(12, Math.min(menu.x, window.innerWidth - 236));
+  const clampedY = menuPos?.top ?? Math.max(12, Math.min(menu.y, window.innerHeight - 320));
 
   return (
     <div
+      ref={menuRef}
       onPointerDown={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.preventDefault()}
       style={{ left: clampedX, top: clampedY }}
-      className="fixed z-50 w-56 p-1.5 rounded-2xl bg-white/85 dark:bg-[#1C1C1E]/90 backdrop-blur-2xl backdrop-saturate-180 border border-black/[0.08] dark:border-white/[0.12] shadow-[0_16px_44px_rgba(0,0,0,0.16)] font-sf-compact text-[12.5px] text-[#1D1D1F] dark:text-[#F5F5F7]"
+      className="fixed z-50 w-56 max-h-[calc(100vh-24px)] overflow-y-auto atelier-scroll p-1.5 rounded-2xl bg-white/85 dark:bg-[#1C1C1E]/90 backdrop-blur-2xl backdrop-saturate-180 border border-black/[0.08] dark:border-white/[0.12] shadow-[0_16px_44px_rgba(0,0,0,0.16)] font-sf-compact text-[12.5px] text-[#1D1D1F] dark:text-[#F5F5F7]"
     >
       {targetCard ? (
         <>
@@ -165,6 +225,55 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                 )}
               </button>
 
+              {rotatableIds.length > 0 && (
+                <div className="px-2.5 py-1.5 flex items-center justify-between gap-1.5">
+                  <span className="font-sf-compact text-[11.5px] text-[#6E6E73] dark:text-[#98989D]">
+                    Rotate
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      title="Rotate -90°"
+                      onClick={() => {
+                        rotateActiveBy(-90);
+                        onClose();
+                      }}
+                      className="px-1.5 py-0.5 rounded-lg bg-black/[0.05] dark:bg-white/[0.08] hover:bg-black/[0.1] dark:hover:bg-white/[0.14] font-sf-mono text-[10.5px] flex items-center gap-0.5"
+                    >
+                      <SFRotateCCW className="w-2.5 h-2.5" />
+                      90°
+                    </button>
+                    <button
+                      type="button"
+                      title="Rotate +90°"
+                      onClick={() => {
+                        rotateActiveBy(90);
+                        onClose();
+                      }}
+                      className="px-1.5 py-0.5 rounded-lg bg-black/[0.05] dark:bg-white/[0.08] hover:bg-black/[0.1] dark:hover:bg-white/[0.14] font-sf-mono text-[10.5px] flex items-center gap-0.5"
+                    >
+                      +90°
+                      <SFRotateCW className="w-2.5 h-2.5" />
+                    </button>
+                    {Boolean(targetCard.rotation) && (
+                      <button
+                        type="button"
+                        title="Reset to 0°"
+                        onClick={() => {
+                          const patches: Record<string, Partial<CardItem>> = {};
+                          for (const id of rotatableIds) patches[id] = { rotation: 0 };
+                          updateCardsBatch(patches, true);
+                          onClose();
+                        }}
+                        className="px-1.5 py-0.5 rounded-lg bg-[#007AFF]/12 text-[#007AFF] dark:text-[#0A84FF] font-sf-mono text-[10.5px] font-semibold"
+                      >
+                        0°
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
@@ -228,61 +337,70 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                   Component Color
                 </p>
                 <div className="flex items-center flex-wrap gap-1.5">
-                  {COMPONENT_SURFACE_PRESETS.slice(0, 6).map((preset) => (
-                    <button
-                      key={preset.hex}
-                      type="button"
-                      title={preset.label}
-                      onClick={() => {
-                        const patches: Record<string, Partial<CardItem>> = {};
-                        for (const id of activeIds) {
-                          const c = workspace.cards[id];
-                          if (!c) continue;
-                          patches[id] = {
-                            cardColor: preset.hex,
-                            ...(c.type === 'note' ? { noteBg: preset.hex } : {}),
-                            ...(c.type === 'comment' ? { commentColor: preset.hex } : {}),
-                            ...(c.type === 'section' ? { sectionColor: preset.hex } : {}),
-                          };
-                        }
-                        updateCardsBatch(patches, true);
-                        onClose();
-                      }}
-                      className={`w-4 h-4 rounded-full border border-black/15 transition-transform hover:scale-110 ${
-                        targetCard.cardColor === preset.hex ? 'ring-2 ring-[#007AFF]' : ''
-                      }`}
-                      style={{ backgroundColor: preset.hex }}
-                    />
-                  ))}
-                  <label
+                  {COMPONENT_SURFACE_PRESETS.slice(0, 6).map((preset) => {
+                    const previewColor =
+                      resolveCardSurface(preset.hex, isDark) ?? (isDark ? '#1C1C1E' : preset.hex);
+                    return (
+                      <button
+                        key={preset.hex}
+                        type="button"
+                        title={preset.label}
+                        onClick={() => {
+                          const patches: Record<string, Partial<CardItem>> = {};
+                          for (const id of activeIds) {
+                            const c = workspace.cards[id];
+                            if (!c) continue;
+                            patches[id] = {
+                              cardColor: preset.hex,
+                              ...(c.type === 'note' ? { noteBg: preset.hex } : {}),
+                              ...(c.type === 'comment' ? { commentColor: preset.hex } : {}),
+                              ...(c.type === 'section' ? { sectionColor: preset.hex } : {}),
+                            };
+                          }
+                          updateCardsBatch(patches, true);
+                          onClose();
+                        }}
+                        className={`w-4 h-4 rounded-full border border-black/15 dark:border-white/20 transition-transform hover:scale-110 ${
+                          targetCard.cardColor === preset.hex ? 'ring-2 ring-[#007AFF]' : ''
+                        }`}
+                        style={{ backgroundColor: previewColor }}
+                      />
+                    );
+                  })}
+                  <button
+                    type="button"
                     title="Custom color"
+                    onClick={(e) => {
+                      const target = e.currentTarget;
+                      setCustomColorAnchor((prev) => (prev ? null : target));
+                    }}
                     className="w-4 h-4 rounded-full border border-black/20 cursor-pointer"
                     style={{
                       background:
                         'conic-gradient(from 0deg, #FF3B30, #FF9500, #FFCC00, #34C759, #007AFF, #AF52DE, #FF3B30)',
                     }}
-                  >
-                    <input
-                      type="color"
-                      value={normalizeHex(targetCard.cardColor || '#FFFFFF')}
-                      onChange={(e) => {
-                        const hex = e.target.value.toUpperCase();
-                        const patches: Record<string, Partial<CardItem>> = {};
-                        for (const id of activeIds) {
-                          const c = workspace.cards[id];
-                          if (!c) continue;
-                          patches[id] = {
-                            cardColor: hex,
-                            ...(c.type === 'note' ? { noteBg: hex } : {}),
-                            ...(c.type === 'comment' ? { commentColor: hex } : {}),
-                            ...(c.type === 'section' ? { sectionColor: hex } : {}),
-                          };
-                        }
-                        updateCardsBatch(patches, true);
-                      }}
-                      className="sr-only"
-                    />
-                  </label>
+                  />
+                  <ColorPickerPopover
+                    anchorEl={customColorAnchor}
+                    isOpen={Boolean(customColorAnchor)}
+                    value={normalizeHex(targetCard.cardColor || '#FFFFFF')}
+                    title="Component color"
+                    onChange={(hex, commit) => {
+                      const patches: Record<string, Partial<CardItem>> = {};
+                      for (const id of activeIds) {
+                        const c = workspace.cards[id];
+                        if (!c) continue;
+                        patches[id] = {
+                          cardColor: hex,
+                          ...(c.type === 'note' ? { noteBg: hex } : {}),
+                          ...(c.type === 'comment' ? { commentColor: hex } : {}),
+                          ...(c.type === 'section' ? { sectionColor: hex } : {}),
+                        };
+                      }
+                      updateCardsBatch(patches, commit);
+                    }}
+                    onClose={() => setCustomColorAnchor(null)}
+                  />
                 </div>
               </div>
 

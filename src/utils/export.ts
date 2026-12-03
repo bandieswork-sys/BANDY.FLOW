@@ -401,9 +401,17 @@ export async function exportBoardToPng(
 
   for (const card of ordered) {
     const r = getCardCanvasRect(card, cardsMap);
+    const rotRad = ((card.rotation ?? 0) * Math.PI) / 180;
+    const cx = r.x + r.width / 2;
+    const cy = r.y + r.height / 2;
 
     if (card.type === 'section') {
       ctx.save();
+      if (rotRad) {
+        ctx.translate(cx, cy);
+        ctx.rotate(rotRad);
+        ctx.translate(-cx, -cy);
+      }
       drawRoundedRect(ctx, r.x, r.y, r.width, r.height, 16);
       ctx.fillStyle = isDark ? 'rgba(255,255,255,0.035)' : card.sectionColor || 'rgba(239,239,244,0.65)';
       ctx.fill();
@@ -420,6 +428,11 @@ export async function exportBoardToPng(
     }
 
     ctx.save();
+    if (rotRad) {
+      ctx.translate(cx, cy);
+      ctx.rotate(rotRad);
+      ctx.translate(-cx, -cy);
+    }
     ctx.shadowColor = isDark ? 'rgba(0,0,0,0.4)' : 'rgba(0,0,0,0.06)';
     ctx.shadowBlur = 16;
     ctx.shadowOffsetY = 4;
@@ -442,6 +455,11 @@ export async function exportBoardToPng(
     ctx.restore();
 
     ctx.save();
+    if (rotRad) {
+      ctx.translate(cx, cy);
+      ctx.rotate(rotRad);
+      ctx.translate(-cx, -cy);
+    }
     if (card.type === 'column') {
       ctx.fillStyle = textPrimary;
       ctx.font = `600 13.5px ${uiFont}`;
@@ -575,10 +593,10 @@ export async function exportBoardToPng(
     }
 
     const fromPt = fromRect
-      ? getPortPosition(fromRect, fromPort ?? 'right')
+      ? getPortPosition(fromRect, fromPort ?? 'right', fromCard?.rotation ?? 0)
       : { x: conn.fromX ?? 0, y: conn.fromY ?? 0 };
     const toPt = toRect
-      ? getPortPosition(toRect, toPort ?? 'left')
+      ? getPortPosition(toRect, toPort ?? 'left', toCard?.rotation ?? 0)
       : { x: conn.toX ?? 100, y: conn.toY ?? 100 };
 
     const computed = computeArrowPath(fromPt, fromPort, toPt, toPort, conn.curveStyle);
@@ -768,6 +786,12 @@ export async function exportBoardToSvg(
 
   for (const card of ordered) {
     const r = getCardCanvasRect(card, cardsMap);
+    const rotDeg = card.rotation ?? 0;
+    const cx = r.x + r.width / 2;
+    const cy = r.y + r.height / 2;
+    if (rotDeg) {
+      parts.push(`<g transform="rotate(${rotDeg} ${cx} ${cy})">`);
+    }
 
     if (card.type === 'section') {
       const secFill = effectiveDark ? 'rgba(255,255,255,0.04)' : card.sectionColor || 'rgba(239,239,244,0.65)';
@@ -780,6 +804,7 @@ export async function exportBoardToSvg(
           card.title || 'Section'
         )}</text>`
       );
+      if (rotDeg) parts.push('</g>');
       continue;
     }
 
@@ -891,6 +916,9 @@ export async function exportBoardToSvg(
         );
       }
     }
+    if (rotDeg) {
+      parts.push('</g>');
+    }
   }
 
   for (const conn of boardConns) {
@@ -906,10 +934,10 @@ export async function exportBoardToSvg(
       toPort = toPort ?? pair.toPort;
     }
     const fromPt = fromRect
-      ? getPortPosition(fromRect, fromPort ?? 'right')
+      ? getPortPosition(fromRect, fromPort ?? 'right', fromCard?.rotation ?? 0)
       : { x: conn.fromX ?? 0, y: conn.fromY ?? 0 };
     const toPt = toRect
-      ? getPortPosition(toRect, toPort ?? 'left')
+      ? getPortPosition(toRect, toPort ?? 'left', toCard?.rotation ?? 0)
       : { x: conn.toX ?? 100, y: conn.toY ?? 100 };
 
     const computed = computeArrowPath(fromPt, fromPort, toPt, toPort, conn.curveStyle);

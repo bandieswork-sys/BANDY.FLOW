@@ -100,10 +100,10 @@ export const ArrowLayer: React.FC<ArrowLayerProps> = ({ draftArrow }) => {
         }
 
         const fromPt = fromRect
-          ? getPortPosition(fromRect, fromPort ?? 'right')
+          ? getPortPosition(fromRect, fromPort ?? 'right', fromCard?.rotation ?? 0)
           : { x: conn.fromX ?? 0, y: conn.fromY ?? 0 };
         const toPt = toRect
-          ? getPortPosition(toRect, toPort ?? 'left')
+          ? getPortPosition(toRect, toPort ?? 'left', toCard?.rotation ?? 0)
           : { x: conn.toX ?? 100, y: conn.toY ?? 100 };
 
         const computed = computeArrowPath(fromPt, fromPort, toPt, toPort, conn.curveStyle);

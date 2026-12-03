@@ -392,6 +392,7 @@ function workspaceReducer(state: WorkspaceData, action: WorkspaceAction): Worksp
           ...nextCards[item.id],
           parentColumnId: col.id,
           columnOrder: order,
+          rotation: undefined,
           zIndex: col.zIndex + order + 1,
         };
       });

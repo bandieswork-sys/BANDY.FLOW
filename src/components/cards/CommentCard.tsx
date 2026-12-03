@@ -1,7 +1,7 @@
 import React from 'react';
 import { useWorkspace } from '../../store/workspaceStore';
 import { CardItem } from '../../types/workspace';
-import { isColorLight, isValidHex } from '../../utils/color';
+import { isColorLight, isValidHex, resolveCardSurface } from '../../utils/color';
 import { SmartInput, SmartTextarea } from '../common/SmartInputs';
 import { SFBubbleLeft, SFCheckCircle, SFCircle } from '../icons/AppleIcons';
 
@@ -20,21 +20,17 @@ export const CommentCard: React.FC<CommentCardProps> = ({ card }) => {
   const { updateCard, isReadOnly, workspace } = useWorkspace();
   const isDark = workspace.theme === 'dark';
 
-  const explicitColor = card.cardColor || card.commentColor;
-  const appliedColor =
-    card.cardColor && isValidHex(card.cardColor)
-      ? card.cardColor
-      : !isDark
-      ? explicitColor || '#FEF7D6'
-      : undefined;
+  const rawColor = card.cardColor || card.commentColor || '#FEF7D6';
+  const appliedColor = resolveCardSurface(rawColor, isDark);
 
-  const customDark = Boolean(appliedColor && isValidHex(appliedColor) && !isColorLight(appliedColor));
+  const hasDarkSurface = Boolean(appliedColor && isValidHex(appliedColor) && !isColorLight(appliedColor));
+  const hasLightSurface = Boolean(appliedColor && isValidHex(appliedColor) && isColorLight(appliedColor));
 
   return (
     <div
       className={`group/comment w-full h-full flex flex-col p-[18px] rounded-[20px] transition-opacity font-sf-pro ${
         card.resolved ? 'opacity-65' : ''
-      } ${customDark ? 'card-contrast-dark' : appliedColor ? 'card-contrast-light' : ''}`}
+      } ${hasDarkSurface ? 'card-contrast-dark' : hasLightSurface ? 'card-contrast-light' : ''}`}
       style={appliedColor ? { backgroundColor: appliedColor } : undefined}
     >
       <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
@@ -45,7 +41,9 @@ export const CommentCard: React.FC<CommentCardProps> = ({ card }) => {
             dir="auto"
             value={card.author ?? 'Reviewer'}
             readOnly={isReadOnly}
-            onPointerDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => {
+              if (e.currentTarget.contains(document.activeElement)) e.stopPropagation();
+            }}
             onChange={(e) => updateCard(card.id, { author: e.target.value }, false)}
             onBlur={(e) => updateCard(card.id, { author: e.target.value }, true)}
             className="flex-1 min-w-0 bg-transparent font-sf-rounded text-[13px] font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] focus:outline-none truncate"
@@ -65,22 +63,26 @@ export const CommentCard: React.FC<CommentCardProps> = ({ card }) => {
         >
           {!isReadOnly && (
             <div className="flex items-center gap-1 mr-0.5">
-              {STICKY_COLORS.map((c) => (
-                <button
-                  key={c.value}
-                  type="button"
-                  title={c.label}
-                  onClick={() =>
-                    updateCard(card.id, { commentColor: c.value, cardColor: c.value }, true)
-                  }
-                  className={`w-2.5 h-2.5 rounded-full border border-black/15 ${
-                    (card.cardColor || card.commentColor) === c.value
-                      ? 'ring-1 ring-[#007AFF] dark:ring-[#0A84FF]'
-                      : ''
-                  }`}
-                  style={{ backgroundColor: c.value }}
-                />
-              ))}
+              {STICKY_COLORS.map((c) => {
+                const previewColor =
+                  resolveCardSurface(c.value, isDark) ?? (isDark ? '#1C1C1E' : c.value);
+                return (
+                  <button
+                    key={c.value}
+                    type="button"
+                    title={c.label}
+                    onClick={() =>
+                      updateCard(card.id, { commentColor: c.value, cardColor: c.value }, true)
+                    }
+                    className={`w-2.5 h-2.5 rounded-full border border-black/15 dark:border-white/20 ${
+                      (card.cardColor || card.commentColor) === c.value
+                        ? 'ring-1 ring-[#007AFF] dark:ring-[#0A84FF]'
+                        : ''
+                    }`}
+                    style={{ backgroundColor: previewColor }}
+                  />
+                );
+              })}
             </div>
           )}
           <button
@@ -108,7 +110,9 @@ export const CommentCard: React.FC<CommentCardProps> = ({ card }) => {
         value={card.commentText ?? ''}
         readOnly={isReadOnly}
         placeholder="Write feedback or sticky note…"
-        onPointerDown={(e) => e.stopPropagation()}
+        onPointerDown={(e) => {
+          if (e.currentTarget.contains(document.activeElement)) e.stopPropagation();
+        }}
         onChange={(e) => updateCard(card.id, { commentText: e.target.value }, false)}
         onBlur={(e) => updateCard(card.id, { commentText: e.target.value }, true)}
         className={`atelier-scroll flex-1 w-full resize-none bg-transparent font-sf-pro text-[13px] leading-[1.55] text-[#1D1D1F] dark:text-[#E5E5EA] placeholder:text-[#8E8E93] focus:outline-none ${

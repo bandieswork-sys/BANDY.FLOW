@@ -94,7 +94,7 @@ service cloud.firestore {
       return data.keys().hasAll([
         'id', 'ownerId', 'boardId', 'type', 'x', 'y', 'width', 'height', 'zIndex', 'createdAt', 'updatedAt'
       ]) && data.keys().hasOnly([
-        'id', 'ownerId', 'boardId', 'type', 'x', 'y', 'width', 'height', 'zIndex', 'locked',
+        'id', 'ownerId', 'boardId', 'type', 'x', 'y', 'width', 'height', 'zIndex', 'rotation', 'locked',
         'parentColumnId', 'columnOrder', 'title', 'contentHtml', 'noteBg', 'tasks', 'hideCompleted',
         'imageSrc', 'mediaId', 'caption', 'imageFit', 'aspectLocked', 'naturalWidth', 'naturalHeight',
         'url', 'description', 'favicon', 'thumbnail', 'embedProvider', 'embedUrl',
@@ -119,7 +119,8 @@ service cloud.firestore {
     }
 
     function isValidCardFields(data) {
-      return (!('locked' in data) || data.locked is bool) &&
+      return (!('rotation' in data) || (data.rotation is number && data.rotation >= -360 && data.rotation <= 360)) &&
+        (!('locked' in data) || data.locked is bool) &&
         (!('parentColumnId' in data) || data.parentColumnId == null || isValidId(data.parentColumnId)) &&
         (!('columnOrder' in data) || data.columnOrder is number) &&
         (!('title' in data) || (data.title is string && data.title.size() <= 500)) &&
@@ -335,7 +336,7 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'boardId', 'x', 'y', 'width', 'height', 'zIndex', 'locked',
+            'boardId', 'x', 'y', 'width', 'height', 'zIndex', 'rotation', 'locked',
             'parentColumnId', 'columnOrder', 'title', 'contentHtml', 'noteBg', 'tasks', 'hideCompleted',
             'imageSrc', 'mediaId', 'caption', 'imageFit', 'aspectLocked', 'naturalWidth', 'naturalHeight',
             'url', 'description', 'favicon', 'thumbnail', 'embedProvider', 'embedUrl',

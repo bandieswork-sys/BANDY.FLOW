@@ -1,7 +1,7 @@
 import React from 'react';
 import { useWorkspace } from '../../store/workspaceStore';
 import { CardItem, PortSide } from '../../types/workspace';
-import { isColorLight, isValidHex } from '../../utils/color';
+import { isColorLight, isValidHex, resolveCardSurface } from '../../utils/color';
 import {
   COLUMN_GAP,
   COLUMN_HEADER_HEIGHT,
@@ -38,6 +38,7 @@ export const ColumnCard: React.FC<ColumnCardProps> = ({
 }) => {
   const {
     workspace,
+    toolMode,
     selectedCardIds,
     setSelectedCardIds,
     setSelectedConnectionId,
@@ -48,10 +49,11 @@ export const ColumnCard: React.FC<ColumnCardProps> = ({
     isReadOnly,
   } = useWorkspace();
 
+  const isDark = workspace.theme === 'dark';
   const children = getColumnChildren(card.id, workspace.cards);
   const isDropActive = dropTarget?.columnId === card.id;
 
-  const colSurface = card.cardColor && isValidHex(card.cardColor) ? card.cardColor : undefined;
+  const colSurface = resolveCardSurface(card.cardColor, isDark);
   const colContrast = colSurface
     ? isColorLight(colSurface)
       ? 'card-contrast-light'
@@ -102,7 +104,9 @@ export const ColumnCard: React.FC<ColumnCardProps> = ({
             value={card.title ?? ''}
             readOnly={isReadOnly}
             placeholder="Column title…"
-            onPointerDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => {
+              if (e.currentTarget.contains(document.activeElement)) e.stopPropagation();
+            }}
             onChange={(e) => updateCard(card.id, { title: e.target.value }, false)}
             onBlur={(e) => updateCard(card.id, { title: e.target.value }, true)}
             className="flex-1 min-w-0 bg-transparent font-sf-pro text-[14px] font-semibold tracking-[-0.015em] text-[#1D1D1F] dark:text-[#F5F5F7] focus:outline-none truncate"
@@ -149,7 +153,14 @@ export const ColumnCard: React.FC<ColumnCardProps> = ({
           const childSelected = selectedCardIds.includes(child.id);
           const childHighlighted = highlightedCardId === child.id;
           const showDropBefore = isDropActive && dropTarget?.insertIndex === idx;
-          const childBg = child.cardColor && isValidHex(child.cardColor) ? child.cardColor : undefined;
+          const childRawBg =
+            child.cardColor ||
+            (child.type === 'note'
+              ? child.noteBg
+              : child.type === 'comment'
+              ? child.commentColor
+              : undefined);
+          const childBg = resolveCardSurface(childRawBg, isDark);
           const childContrast = childBg
             ? isColorLight(childBg)
               ? 'card-contrast-light'
@@ -168,8 +179,18 @@ export const ColumnCard: React.FC<ColumnCardProps> = ({
               <div
                 data-card-id={child.id}
                 onPointerDown={(e) => {
+                  if (toolMode === 'hand') return;
                   if (e.button !== 0) return;
                   e.stopPropagation();
+                  if (toolMode === 'arrow' && !isReadOnly) {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const rx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
+                    const ry = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
+                    const startPort: PortSide =
+                      Math.abs(rx) >= Math.abs(ry) ? (rx >= 0 ? 'right' : 'left') : ry >= 0 ? 'bottom' : 'top';
+                    onStartPortDrag(child.id, startPort, e);
+                    return;
+                  }
                   setSelectedConnectionId(null);
                   if (e.shiftKey) {
                     setSelectedCardIds((prev) =>

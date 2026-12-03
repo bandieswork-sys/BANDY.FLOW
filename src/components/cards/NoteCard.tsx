@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useWorkspace } from '../../store/workspaceStore';
 import { CardItem } from '../../types/workspace';
-import { isColorLight, isValidHex } from '../../utils/color';
+import { isColorLight, isValidHex, resolveCardSurface } from '../../utils/color';
 import { proofreadHtml } from '../../utils/spellingGrammar';
 import { SmartInput } from '../common/SmartInputs';
 import {
@@ -104,15 +104,16 @@ export const NoteCard: React.FC<NoteCardProps> = ({ card, isSelected }) => {
     }
   };
 
-  const explicitBg = card.cardColor || (card.noteBg && card.noteBg !== '#FFFFFF' ? card.noteBg : undefined);
-  const bgTint = explicitBg ?? (!isDark && card.noteBg ? card.noteBg : undefined);
-  const customDarkBg = Boolean(bgTint && isValidHex(bgTint) && !isColorLight(bgTint));
+  const rawBg = card.cardColor || card.noteBg;
+  const bgTint = resolveCardSurface(rawBg, isDark);
+  const hasLightSurface = Boolean(bgTint && isValidHex(bgTint) && isColorLight(bgTint));
+  const hasDarkSurface = Boolean(bgTint && isValidHex(bgTint) && !isColorLight(bgTint));
   const isInColumn = Boolean(card.parentColumnId);
 
   return (
     <div
       className={`w-full h-full flex flex-col rounded-[20px] overflow-hidden transition-colors font-sf-pro ${
-        customDarkBg ? 'text-[#F5F5F7]' : ''
+        hasDarkSurface ? 'card-contrast-dark text-[#F5F5F7]' : hasLightSurface ? 'card-contrast-light text-[#1D1D1F]' : ''
       }`}
       style={bgTint ? { backgroundColor: bgTint } : undefined}
     >
@@ -243,23 +244,27 @@ export const NoteCard: React.FC<NoteCardProps> = ({ card, isSelected }) => {
             </button>
             {showBgPicker && (
               <div className="absolute right-0 top-full mt-1.5 z-30 flex items-center gap-1.5 p-2 rounded-full bg-white/90 dark:bg-[#2C2C2E]/95 backdrop-blur-2xl backdrop-saturate-180 border border-black/[0.08] dark:border-white/[0.12] shadow-[0_12px_32px_rgba(0,0,0,0.14)]">
-                {NOTE_TINTS.map((tint) => (
-                  <button
-                    key={tint.value}
-                    type="button"
-                    title={tint.label}
-                    onClick={() => {
-                      updateCard(card.id, { noteBg: tint.value, cardColor: tint.value }, true);
-                      setShowBgPicker(false);
-                    }}
-                    className={`w-4 h-4 rounded-full border ${
-                      (card.cardColor || card.noteBg) === tint.value
-                        ? 'ring-2 ring-[#007AFF] dark:ring-[#0A84FF] border-transparent'
-                        : 'border-black/15'
-                    }`}
-                    style={{ backgroundColor: tint.value }}
-                  />
-                ))}
+                {NOTE_TINTS.map((tint) => {
+                  const previewColor =
+                    resolveCardSurface(tint.value, isDark) ?? (isDark ? '#1C1C1E' : tint.value);
+                  return (
+                    <button
+                      key={tint.value}
+                      type="button"
+                      title={tint.label}
+                      onClick={() => {
+                        updateCard(card.id, { noteBg: tint.value, cardColor: tint.value }, true);
+                        setShowBgPicker(false);
+                      }}
+                      className={`w-4 h-4 rounded-full border ${
+                        (card.cardColor || card.noteBg) === tint.value
+                          ? 'ring-2 ring-[#007AFF] dark:ring-[#0A84FF] border-transparent'
+                          : 'border-black/15 dark:border-white/20'
+                      }`}
+                      style={{ backgroundColor: previewColor }}
+                    />
+                  );
+                })}
               </div>
             )}
           </div>
@@ -273,11 +278,17 @@ export const NoteCard: React.FC<NoteCardProps> = ({ card, isSelected }) => {
           value={card.title ?? ''}
           readOnly={isReadOnly}
           placeholder="Note title…"
-          onPointerDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => {
+            if (e.currentTarget.contains(document.activeElement)) e.stopPropagation();
+          }}
           onChange={(e) => updateCard(card.id, { title: e.target.value }, false)}
           onBlur={(e) => updateCard(card.id, { title: e.target.value }, true)}
           className={`w-full bg-transparent font-sf-pro font-semibold tracking-[-0.015em] placeholder:text-[#8E8E93] focus:outline-none shrink-0 ${
-            customDarkBg ? 'text-white' : 'text-[#1D1D1F] dark:text-[#F5F5F7]'
+            hasDarkSurface
+              ? 'text-white'
+              : hasLightSurface
+              ? 'text-[#1D1D1F]'
+              : 'text-[#1D1D1F] dark:text-[#F5F5F7]'
           } ${isInColumn ? 'text-[14px] mb-1.5' : 'text-[15px] mb-2.5'}`}
         />
         <div
@@ -286,7 +297,9 @@ export const NoteCard: React.FC<NoteCardProps> = ({ card, isSelected }) => {
           spellCheck={true}
           contentEditable={!isReadOnly}
           suppressContentEditableWarning
-          onPointerDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => {
+            if (e.currentTarget.contains(document.activeElement)) e.stopPropagation();
+          }}
           onFocus={() => setIsEditingBody(true)}
           onBlur={() => {
             setIsEditingBody(false);
@@ -299,8 +312,10 @@ export const NoteCard: React.FC<NoteCardProps> = ({ card, isSelected }) => {
             }
           }}
           className={`atelier-scroll flex-1 overflow-y-auto font-sf-pro text-[13px] leading-[1.6] focus:outline-none space-y-2 [&_b]:font-sf-pro [&_b]:font-semibold [&_strong]:font-sf-pro [&_strong]:font-semibold [&_h3]:font-sf-pro [&_h3]:text-[14px] [&_h3]:font-semibold [&_h3]:mb-1 [&_ul]:list-disc [&_ul]:pl-4 [&_ul]:space-y-1 [&_blockquote]:pl-3 [&_blockquote]:italic [&_code]:font-sf-mono [&_code]:text-[11.5px] [&_code]:bg-black/[0.05] dark:[&_code]:bg-white/10 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded-md ${
-            customDarkBg
+            hasDarkSurface
               ? 'text-[#E5E5EA] [&_b]:text-white [&_strong]:text-white [&_h3]:text-white [&_blockquote]:text-[#AEAEB2]'
+              : hasLightSurface
+              ? 'text-[#3A3A3C] [&_b]:text-[#1D1D1F] [&_strong]:text-[#1D1D1F] [&_h3]:text-[#1D1D1F] [&_blockquote]:text-[#6E6E73]'
               : 'text-[#3A3A3C] dark:text-[#D1D1D6] [&_b]:text-[#1D1D1F] dark:[&_b]:text-[#F5F5F7] [&_strong]:text-[#1D1D1F] dark:[&_strong]:text-[#F5F5F7] [&_h3]:text-[#1D1D1F] dark:[&_h3]:text-[#F5F5F7] [&_blockquote]:text-[#6E6E73] dark:[&_blockquote]:text-[#98989D]'
           }`}
         />
