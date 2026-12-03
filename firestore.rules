@@ -1,0 +1,433 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasValidParentProfile(userId) {
+      return (
+        exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid
+      ) || (
+        existsAfter(/databases/$(database)/documents/users/$(userId)) &&
+        getAfter(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid
+      );
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'email', 'displayName', 'activeBoardId', 'theme', 'autoGrammar', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'uid', 'email', 'displayName', 'photoURL', 'activeBoardId', 'theme', 'autoGrammar', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.uid == userId &&
+      data.uid == request.auth.uid &&
+      data.email is string && data.email.size() <= 320 &&
+      data.displayName is string && data.displayName.size() <= 120 &&
+      (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512)) &&
+      isValidId(data.activeBoardId) &&
+      data.theme in ['light', 'dark'] &&
+      data.autoGrammar is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidBoard(data, boardId, userId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'title', 'background', 'showGrid', 'snapToGrid', 'boardCreatedAt', 'boardUpdatedAt', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'ownerId', 'parentId', 'title', 'kind', 'coverImage', 'background', 'showGrid', 'snapToGrid', 'tagIds', 'boardCreatedAt', 'boardUpdatedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == boardId &&
+      isValidId(data.ownerId) &&
+      data.ownerId == userId &&
+      data.ownerId == request.auth.uid &&
+      (!('parentId' in data) || data.parentId == null || isValidId(data.parentId)) &&
+      data.title is string && data.title.size() <= 200 &&
+      (!('kind' in data) || data.kind in ['moodboard', 'charts', 'kanban', 'research', 'blank']) &&
+      (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 4000)) &&
+      data.background in ['warm', 'white', 'stone', 'sage', 'slate'] &&
+      data.showGrid is bool &&
+      data.snapToGrid is bool &&
+      (!('tagIds' in data) || (
+        data.tagIds is list &&
+        data.tagIds.size() <= 20 &&
+        (data.tagIds.size() == 0 || (data.tagIds[0] is string && data.tagIds[0].size() <= 128))
+      )) &&
+      data.boardCreatedAt is number &&
+      data.boardUpdatedAt is number &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidCardBase(data, cardId, userId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'boardId', 'type', 'x', 'y', 'width', 'height', 'zIndex', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'ownerId', 'boardId', 'type', 'x', 'y', 'width', 'height', 'zIndex', 'locked',
+        'parentColumnId', 'columnOrder', 'title', 'contentHtml', 'noteBg', 'tasks', 'hideCompleted',
+        'imageSrc', 'mediaId', 'caption', 'imageFit', 'aspectLocked', 'naturalWidth', 'naturalHeight',
+        'url', 'description', 'favicon', 'thumbnail', 'embedProvider', 'embedUrl',
+        'swatchMode', 'swatches', 'columnAccent', 'sectionColor', 'moveContents',
+        'fileName', 'fileSize', 'mimeType', 'fileSrc', 'isAudio',
+        'commentText', 'author', 'timestamp', 'commentColor', 'resolved',
+        'targetBoardId', 'boardIcon', 'coverColor', 'coverImage',
+        'cardColor', 'accentColor', 'tagIds', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == cardId &&
+      isValidId(data.ownerId) &&
+      data.ownerId == userId &&
+      data.ownerId == request.auth.uid &&
+      isValidId(data.boardId) &&
+      data.type in ['note', 'todo', 'image', 'link', 'swatch', 'column', 'section', 'file', 'comment', 'board'] &&
+      data.x is number && data.y is number &&
+      data.width is number && data.height is number &&
+      data.zIndex is number &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidCardFields(data) {
+      return (!('locked' in data) || data.locked is bool) &&
+        (!('parentColumnId' in data) || data.parentColumnId == null || isValidId(data.parentColumnId)) &&
+        (!('columnOrder' in data) || data.columnOrder is number) &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 500)) &&
+        (!('contentHtml' in data) || (data.contentHtml is string && data.contentHtml.size() <= 50000)) &&
+        (!('noteBg' in data) || (data.noteBg is string && data.noteBg.size() <= 32)) &&
+        (!('tasks' in data) || (
+          data.tasks is list &&
+          data.tasks.size() <= 100 &&
+          (data.tasks.size() == 0 || (
+            data.tasks[0] is map &&
+            data.tasks[0].keys().hasAll(['id', 'text', 'done']) &&
+            data.tasks[0].keys().hasOnly(['id', 'text', 'done']) &&
+            data.tasks[0].id is string && data.tasks[0].id.size() <= 128 &&
+            data.tasks[0].text is string && data.tasks[0].text.size() <= 500 &&
+            data.tasks[0].done is bool
+          ))
+        )) &&
+        (!('hideCompleted' in data) || data.hideCompleted is bool) &&
+        (!('imageSrc' in data) || (data.imageSrc is string && data.imageSrc.size() <= 4000)) &&
+        (!('mediaId' in data) || (data.mediaId is string && data.mediaId.size() <= 128)) &&
+        (!('caption' in data) || (data.caption is string && data.caption.size() <= 1000)) &&
+        (!('imageFit' in data) || data.imageFit in ['cover', 'contain']) &&
+        (!('aspectLocked' in data) || data.aspectLocked is bool) &&
+        (!('naturalWidth' in data) || data.naturalWidth is number) &&
+        (!('naturalHeight' in data) || data.naturalHeight is number) &&
+        (!('url' in data) || (data.url is string && data.url.size() <= 2048)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+        (!('favicon' in data) || (data.favicon is string && data.favicon.size() <= 2048)) &&
+        (!('thumbnail' in data) || (data.thumbnail is string && data.thumbnail.size() <= 2048)) &&
+        (!('embedProvider' in data) || (data.embedProvider is string && data.embedProvider.size() <= 32)) &&
+        (!('embedUrl' in data) || (data.embedUrl is string && data.embedUrl.size() <= 2048)) &&
+        (!('swatchMode' in data) || data.swatchMode in ['single', 'palette']) &&
+        (!('swatches' in data) || (
+          data.swatches is list &&
+          data.swatches.size() <= 30 &&
+          (data.swatches.size() == 0 || (
+            data.swatches[0] is map &&
+            data.swatches[0].keys().hasAll(['id', 'hex', 'name']) &&
+            data.swatches[0].keys().hasOnly(['id', 'hex', 'name']) &&
+            data.swatches[0].id is string && data.swatches[0].id.size() <= 128 &&
+            data.swatches[0].hex is string && data.swatches[0].hex.size() <= 32 &&
+            data.swatches[0].name is string && data.swatches[0].name.size() <= 120
+          ))
+        )) &&
+        (!('columnAccent' in data) || (data.columnAccent is string && data.columnAccent.size() <= 32)) &&
+        (!('sectionColor' in data) || (data.sectionColor is string && data.sectionColor.size() <= 32)) &&
+        (!('moveContents' in data) || data.moveContents is bool) &&
+        (!('fileName' in data) || (data.fileName is string && data.fileName.size() <= 300)) &&
+        (!('fileSize' in data) || data.fileSize is number) &&
+        (!('mimeType' in data) || (data.mimeType is string && data.mimeType.size() <= 128)) &&
+        (!('fileSrc' in data) || (data.fileSrc is string && data.fileSrc.size() <= 4000)) &&
+        (!('isAudio' in data) || data.isAudio is bool) &&
+        (!('commentText' in data) || (data.commentText is string && data.commentText.size() <= 5000)) &&
+        (!('author' in data) || (data.author is string && data.author.size() <= 120)) &&
+        (!('timestamp' in data) || (data.timestamp is string && data.timestamp.size() <= 64)) &&
+        (!('commentColor' in data) || (data.commentColor is string && data.commentColor.size() <= 32)) &&
+        (!('resolved' in data) || data.resolved is bool) &&
+        (!('targetBoardId' in data) || isValidId(data.targetBoardId)) &&
+        (!('boardIcon' in data) || (data.boardIcon is string && data.boardIcon.size() <= 64)) &&
+        (!('coverColor' in data) || (data.coverColor is string && data.coverColor.size() <= 32)) &&
+        (!('coverImage' in data) || (data.coverImage is string && data.coverImage.size() <= 4000)) &&
+        (!('cardColor' in data) || (data.cardColor is string && data.cardColor.size() <= 32)) &&
+        (!('accentColor' in data) || (data.accentColor is string && data.accentColor.size() <= 32)) &&
+        (!('tagIds' in data) || (
+          data.tagIds is list &&
+          data.tagIds.size() <= 20 &&
+          (data.tagIds.size() == 0 || (data.tagIds[0] is string && data.tagIds[0].size() <= 128))
+        ));
+    }
+
+    function isValidCard(data, cardId, userId) {
+      return isValidCardBase(data, cardId, userId) && isValidCardFields(data);
+    }
+
+    function isValidConnection(data, connectionId, userId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'boardId', 'curveStyle', 'lineStyle', 'strokeWidth', 'startHead', 'endHead', 'color', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'ownerId', 'boardId', 'fromCardId', 'fromPort', 'fromX', 'fromY',
+        'toCardId', 'toPort', 'toX', 'toY', 'curveStyle', 'lineStyle', 'strokeWidth',
+        'startHead', 'endHead', 'color', 'label', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == connectionId &&
+      isValidId(data.ownerId) &&
+      data.ownerId == userId &&
+      data.ownerId == request.auth.uid &&
+      isValidId(data.boardId) &&
+      (!('fromCardId' in data) || data.fromCardId == null || isValidId(data.fromCardId)) &&
+      (!('fromPort' in data) || data.fromPort in ['top', 'right', 'bottom', 'left']) &&
+      (!('fromX' in data) || data.fromX is number) &&
+      (!('fromY' in data) || data.fromY is number) &&
+      (!('toCardId' in data) || data.toCardId == null || isValidId(data.toCardId)) &&
+      (!('toPort' in data) || data.toPort in ['top', 'right', 'bottom', 'left']) &&
+      (!('toX' in data) || data.toX is number) &&
+      (!('toY' in data) || data.toY is number) &&
+      data.curveStyle in ['bezier', 'straight', 'elbow'] &&
+      data.lineStyle in ['solid', 'dashed', 'dotted'] &&
+      data.strokeWidth is number &&
+      data.startHead in ['none', 'arrow', 'dot', 'diamond'] &&
+      data.endHead in ['none', 'arrow', 'dot', 'diamond'] &&
+      data.color is string && data.color.size() <= 32 &&
+      (!('label' in data) || (data.label is string && data.label.size() <= 200)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidTag(data, tagId, userId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'label', 'color', 'tagCreatedAt', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'ownerId', 'label', 'color', 'tagCreatedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == tagId &&
+      isValidId(data.ownerId) &&
+      data.ownerId == userId &&
+      data.ownerId == request.auth.uid &&
+      data.label is string && data.label.size() >= 1 && data.label.size() <= 64 &&
+      data.color is string && data.color.size() >= 1 && data.color.size() <= 32 &&
+      data.tagCreatedAt is number &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidMedia(data, mediaId, userId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'mimeType', 'dataUrl', 'sizeBytes', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'ownerId', 'mimeType', 'dataUrl', 'sizeBytes', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.id == mediaId &&
+      isValidId(data.ownerId) &&
+      data.ownerId == userId &&
+      data.ownerId == request.auth.uid &&
+      data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 128 &&
+      data.dataUrl is string && data.dataUrl.size() >= 1 && data.dataUrl.size() <= 750000 &&
+      data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 750000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'activeBoardId', 'theme', 'autoGrammar', 'email', 'displayName', 'photoURL', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(userId) && isOwner(userId);
+
+      match /boards/{boardId} {
+        allow get: if isValidId(userId) && isValidId(boardId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(boardId) &&
+          isOwner(userId) &&
+          isValidBoard(incoming(), boardId, userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentProfile(userId);
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(boardId) &&
+          isOwner(userId) &&
+          isValidBoard(incoming(), boardId, userId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().boardCreatedAt == existing().boardCreatedAt &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'parentId', 'title', 'kind', 'coverImage', 'background', 'showGrid', 'snapToGrid', 'tagIds', 'boardUpdatedAt', 'updatedAt'
+          ]) &&
+          hasValidParentProfile(userId);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(boardId) && isOwner(userId);
+      }
+
+      match /cards/{cardId} {
+        allow get: if isValidId(userId) && isValidId(cardId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(cardId) &&
+          isOwner(userId) &&
+          isValidCard(incoming(), cardId, userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentProfile(userId);
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(cardId) &&
+          isOwner(userId) &&
+          isValidCard(incoming(), cardId, userId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().type == existing().type &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'boardId', 'x', 'y', 'width', 'height', 'zIndex', 'locked',
+            'parentColumnId', 'columnOrder', 'title', 'contentHtml', 'noteBg', 'tasks', 'hideCompleted',
+            'imageSrc', 'mediaId', 'caption', 'imageFit', 'aspectLocked', 'naturalWidth', 'naturalHeight',
+            'url', 'description', 'favicon', 'thumbnail', 'embedProvider', 'embedUrl',
+            'swatchMode', 'swatches', 'columnAccent', 'sectionColor', 'moveContents',
+            'fileName', 'fileSize', 'mimeType', 'fileSrc', 'isAudio',
+            'commentText', 'author', 'timestamp', 'commentColor', 'resolved',
+            'targetBoardId', 'boardIcon', 'coverColor', 'coverImage',
+            'cardColor', 'accentColor', 'tagIds', 'updatedAt'
+          ]) &&
+          hasValidParentProfile(userId);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(cardId) && isOwner(userId);
+      }
+
+      match /connections/{connectionId} {
+        allow get: if isValidId(userId) && isValidId(connectionId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(connectionId) &&
+          isOwner(userId) &&
+          isValidConnection(incoming(), connectionId, userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentProfile(userId);
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(connectionId) &&
+          isOwner(userId) &&
+          isValidConnection(incoming(), connectionId, userId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'boardId', 'fromCardId', 'fromPort', 'fromX', 'fromY',
+            'toCardId', 'toPort', 'toX', 'toY', 'curveStyle', 'lineStyle', 'strokeWidth',
+            'startHead', 'endHead', 'color', 'label', 'updatedAt'
+          ]) &&
+          hasValidParentProfile(userId);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(connectionId) && isOwner(userId);
+      }
+
+      match /tags/{tagId} {
+        allow get: if isValidId(userId) && isValidId(tagId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(tagId) &&
+          isOwner(userId) &&
+          isValidTag(incoming(), tagId, userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentProfile(userId);
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(tagId) &&
+          isOwner(userId) &&
+          isValidTag(incoming(), tagId, userId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().tagCreatedAt == existing().tagCreatedAt &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['label', 'color', 'updatedAt']) &&
+          hasValidParentProfile(userId);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(tagId) && isOwner(userId);
+      }
+
+      match /media/{mediaId} {
+        allow get: if isValidId(userId) && isValidId(mediaId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(mediaId) &&
+          isOwner(userId) &&
+          isValidMedia(incoming(), mediaId, userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentProfile(userId);
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(mediaId) &&
+          isOwner(userId) &&
+          isValidMedia(incoming(), mediaId, userId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['mimeType', 'dataUrl', 'sizeBytes', 'updatedAt']) &&
+          hasValidParentProfile(userId);
+        allow delete: if isVerified() && isValidId(userId) && isValidId(mediaId) && isOwner(userId);
+      }
+    }
+  }
+}

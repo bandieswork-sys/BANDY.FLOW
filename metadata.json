@@ -1,0 +1,6 @@
+{
+  "name": "Atelier Board",
+  "description": "Visual moodboard and spatial workspace for creative direction, nested boards, references, columns, and flows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

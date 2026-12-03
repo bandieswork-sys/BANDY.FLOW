@@ -1,0 +1,324 @@
+{
+  "entities": {
+    "UserWorkspaceProfile": {
+      "title": "UserWorkspaceProfile",
+      "description": "Authenticated user profile and cross-device Atelier workspace preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "Verified user email address (PII, owner-only)."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "User display name."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "User profile avatar URL."
+        },
+        "activeBoardId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Last active board ID synced across devices."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"],
+          "description": "Preferred UI theme."
+        },
+        "autoGrammar": {
+          "type": "boolean",
+          "description": "Whether automatic spelling and grammar correction is active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["uid", "email", "displayName", "activeBoardId", "theme", "autoGrammar", "createdAt", "updatedAt"]
+    },
+    "BoardDoc": {
+      "title": "BoardDoc",
+      "description": "A top-level space or nested sub-board owned by a user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parentId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Parent board ID or null for top-level spaces."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["moodboard", "charts", "kanban", "research", "blank"]
+        },
+        "coverImage": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "background": {
+          "type": "string",
+          "enum": ["warm", "white", "stone", "sage", "slate"]
+        },
+        "showGrid": {
+          "type": "boolean"
+        },
+        "snapToGrid": {
+          "type": "boolean"
+        },
+        "tagIds": {
+          "type": "array",
+          "description": "Up to 20 saved tag IDs attached to this board."
+        },
+        "boardCreatedAt": {
+          "type": "number"
+        },
+        "boardUpdatedAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "title", "background", "showGrid", "snapToGrid", "boardCreatedAt", "boardUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "CardDoc": {
+      "title": "CardDoc",
+      "description": "Spatial canvas card item belonging to a board.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "boardId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["note", "todo", "image", "link", "swatch", "column", "section", "file", "comment", "board"]
+        },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "zIndex": { "type": "number" },
+        "locked": { "type": "boolean" },
+        "parentColumnId": { "type": "string", "maxLength": 128 },
+        "columnOrder": { "type": "number" },
+        "title": { "type": "string", "maxLength": 500 },
+        "contentHtml": { "type": "string", "maxLength": 50000 },
+        "noteBg": { "type": "string", "maxLength": 32 },
+        "tasks": { "type": "array" },
+        "hideCompleted": { "type": "boolean" },
+        "imageSrc": { "type": "string", "maxLength": 4000 },
+        "mediaId": { "type": "string", "maxLength": 128 },
+        "caption": { "type": "string", "maxLength": 1000 },
+        "imageFit": { "type": "string", "enum": ["cover", "contain"] },
+        "aspectLocked": { "type": "boolean" },
+        "naturalWidth": { "type": "number" },
+        "naturalHeight": { "type": "number" },
+        "url": { "type": "string", "maxLength": 2048 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "favicon": { "type": "string", "maxLength": 2048 },
+        "thumbnail": { "type": "string", "maxLength": 2048 },
+        "embedProvider": { "type": "string", "maxLength": 32 },
+        "embedUrl": { "type": "string", "maxLength": 2048 },
+        "swatchMode": { "type": "string", "enum": ["single", "palette"] },
+        "swatches": { "type": "array" },
+        "columnAccent": { "type": "string", "maxLength": 32 },
+        "sectionColor": { "type": "string", "maxLength": 32 },
+        "moveContents": { "type": "boolean" },
+        "fileName": { "type": "string", "maxLength": 300 },
+        "fileSize": { "type": "number" },
+        "mimeType": { "type": "string", "maxLength": 128 },
+        "fileSrc": { "type": "string", "maxLength": 4000 },
+        "isAudio": { "type": "boolean" },
+        "commentText": { "type": "string", "maxLength": 5000 },
+        "author": { "type": "string", "maxLength": 120 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "commentColor": { "type": "string", "maxLength": 32 },
+        "resolved": { "type": "boolean" },
+        "targetBoardId": { "type": "string", "maxLength": 128 },
+        "boardIcon": { "type": "string", "maxLength": 64 },
+        "coverColor": { "type": "string", "maxLength": 32 },
+        "coverImage": { "type": "string", "maxLength": 4000 },
+        "cardColor": { "type": "string", "maxLength": 32 },
+        "accentColor": { "type": "string", "maxLength": 32 },
+        "tagIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "boardId", "type", "x", "y", "width", "height", "zIndex", "createdAt", "updatedAt"]
+    },
+    "ConnectionDoc": {
+      "title": "ConnectionDoc",
+      "description": "Connector arrow between cards or canvas coordinates on a board.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "boardId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromCardId": { "type": "string", "maxLength": 128 },
+        "fromPort": { "type": "string", "enum": ["top", "right", "bottom", "left"] },
+        "fromX": { "type": "number" },
+        "fromY": { "type": "number" },
+        "toCardId": { "type": "string", "maxLength": 128 },
+        "toPort": { "type": "string", "enum": ["top", "right", "bottom", "left"] },
+        "toX": { "type": "number" },
+        "toY": { "type": "number" },
+        "curveStyle": { "type": "string", "enum": ["bezier", "straight", "elbow"] },
+        "lineStyle": { "type": "string", "enum": ["solid", "dashed", "dotted"] },
+        "strokeWidth": { "type": "number" },
+        "startHead": { "type": "string", "enum": ["none", "arrow", "dot", "diamond"] },
+        "endHead": { "type": "string", "enum": ["none", "arrow", "dot", "diamond"] },
+        "color": { "type": "string", "maxLength": 32 },
+        "label": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "boardId", "curveStyle", "lineStyle", "strokeWidth", "startHead", "endHead", "color", "createdAt", "updatedAt"]
+    },
+    "TagDoc": {
+      "title": "TagDoc",
+      "description": "Global saved tag synced across all spaces for a user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "color": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "tagCreatedAt": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "label", "color", "tagCreatedAt", "createdAt", "updatedAt"]
+    },
+    "MediaDoc": {
+      "title": "MediaDoc",
+      "description": "Synced compressed media payload under 750KB referenced by cards via idb://<mediaId>.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dataUrl": { "type": "string", "minLength": 1, "maxLength": 750000 },
+        "sizeBytes": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "mimeType", "dataUrl", "sizeBytes", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspaceProfile" },
+      "description": "Owner-only user profile and workspace preferences."
+    },
+    "/users/{userId}/boards/{boardId}": {
+      "schema": { "$ref": "#/entities/BoardDoc" },
+      "description": "User's spaces and sub-boards."
+    },
+    "/users/{userId}/cards/{cardId}": {
+      "schema": { "$ref": "#/entities/CardDoc" },
+      "description": "User's cards across all boards."
+    },
+    "/users/{userId}/connections/{connectionId}": {
+      "schema": { "$ref": "#/entities/ConnectionDoc" },
+      "description": "User's connector arrows across all boards."
+    },
+    "/users/{userId}/tags/{tagId}": {
+      "schema": { "$ref": "#/entities/TagDoc" },
+      "description": "User's global saved tags."
+    },
+    "/users/{userId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaDoc" },
+      "description": "User's synced media assets for cross-device image/file cards."
+    }
+  }
+}
