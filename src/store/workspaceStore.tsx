@@ -1075,16 +1075,26 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, [authReady, isLoaded, isReadOnly, cloudUser, showToast]);
 
   const signInWithGoogle = useCallback(async () => {
+    showToast('Opening Google sign-in…');
     try {
       await signInWithPopup(auth, googleProvider);
       showToast('Signed in · Syncing across all devices');
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code ?? '';
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        showToast('Google sign-in was cancelled');
         return;
       }
       if (code === 'auth/popup-blocked') {
         showToast('Allow popups in your browser to sign in with Google');
+        return;
+      }
+      if (code === 'auth/unauthorized-domain') {
+        showToast(`Authorize ${window.location.hostname} in Firebase Auth settings`);
+        return;
+      }
+      if (code === 'auth/operation-not-allowed') {
+        showToast('Google sign-in is disabled for this Firebase project');
         return;
       }
       showToast('Google sign-in failed. Please try again.');
